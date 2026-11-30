@@ -12,6 +12,8 @@ import {
   CandlestickChart,
   ChartColumn,
   ChevronsUpDown,
+  ListChecks,
+  Bot,
   KeyRound,
   LayoutGrid,
   LogOut,
