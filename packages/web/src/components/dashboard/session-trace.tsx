@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Position } from '@crypz/exchanges'
 import { cn } from '@/lib/utils'
+import { Card, CardContent, CardFooter, CardHeader } from './card'
 import { fmtSigned, startOfDay, tone } from '@/lib/format'
 
 type Session = {
@@ -16,6 +17,8 @@ type Props = {
   positions: Position[]
   focus: string | null
   className?: string
+  /** Shown beside the title. */
+  aside?: React.ReactNode
 }
 
 /** A session run meaningfully hotter than this product's typical ~10x isolated swaps. */
@@ -42,16 +45,22 @@ function groupSessions(positions: Position[]): Session[] {
 }
 
 /**
- * The pit-wall signature: one bar per trading session (calendar day), height by the session's net
- * result. Violet marks the personal-best session in range; amber marks a session run at elevated leverage.
+ * One bar per trading session (calendar day) around a zero line: a win session rises above it, a loss session
+ * falls below it, both on the same scale, so the picture says which way each day went and by how much. The scale
+ * is the real best and worst day, so no bar is clipped; the plot has a fixed height, so it never follows whatever
+ * sits beside it as the data is filtered. Violet marks the personal-best session; amber a session at elevated
+ * leverage, dotted at the bar's outer end.
  */
-export function SessionTrace({ positions, focus, className }: Props) {
+export function SessionTrace({ positions, focus, className, aside }: Props) {
   const [hover, setHover] = useState<Session | null>(null)
 
   const sessions = useMemo(() => groupSessions(positions), [positions])
-  const scale = useMemo(() => {
-    const mags = sessions.map((s) => Math.abs(s.net)).sort((a, b) => a - b)
-    return mags[Math.floor(mags.length * 0.9)] || 1
+  // percent of the plot's height below the zero line, and the span the bars share
+  const { base, span } = useMemo(() => {
+    const up = Math.max(0, ...sessions.map((s) => s.net))
+    const down = Math.max(0, ...sessions.map((s) => -s.net))
+    const span = up + down || 1
+    return { base: (down / span) * 100, span }
   }, [sessions])
   const best = useMemo(
     () => sessions.reduce<Session | null>((b, s) => (s.net > 0 && (!b || s.net > b.net) ? s : b), null),
@@ -62,59 +71,71 @@ export function SessionTrace({ positions, focus, className }: Props) {
   const inFocus = (s: Session) => !focus || s.positions.some((p) => p.base === focus)
 
   return (
-    <div className={cn('flex min-w-0 flex-col gap-4', className)}>
-      <div
-        role="group"
-        aria-label={`${sessions.length} trading sessions, oldest first`}
-        className="flex min-h-40 min-w-0 flex-1 items-end gap-px sm:gap-[3px]"
-        onMouseLeave={() => setHover(null)}
-      >
-        {sessions.length ? (
-          sessions.map((s, i) => {
-            const height = 10 + 90 * Math.min(1, Math.abs(s.net) / scale)
-            const isBest = best?.day === s.day
-            const dimmed = !inFocus(s)
-            return (
-              <button
-                key={s.day}
-                type="button"
-                onMouseEnter={() => setHover(s)}
-                onFocus={() => setHover(s)}
-                aria-label={`${fmtDay(s.day)}: ${s.positions.length} trades, ${fmtSigned(s.net)} USDT${isBest ? ', personal best' : ''}${s.elevatedLeverage ? ', elevated leverage' : ''}`}
-                className={cn(
-                  'cell-in group relative min-w-px flex-1 rounded-t-sm transition-opacity duration-300 outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  dimmed && 'opacity-20',
-                )}
-                style={{ height: `${height}%`, animationDelay: `${Math.min(i * 10, 900)}ms` }}
-              >
-                <span
-                  aria-hidden
-                  className={cn(
-                    'absolute inset-0 rounded-t-sm transition-colors',
-                    isBest
-                      ? 'bg-accent-best'
-                      : s.net >= 0
-                        ? 'bg-up/70 group-hover:bg-up'
-                        : 'bg-down/70 group-hover:bg-down',
-                  )}
-                />
-                {s.elevatedLeverage && (
-                  <span
-                    aria-hidden
-                    className="absolute -top-2 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-accent-risk"
-                  />
-                )}
-              </button>
-            )
-          })
-        ) : (
-          <span className="flex h-full items-center text-sm text-muted-foreground">
-            No closed sessions in this range.
-          </span>
-        )}
-      </div>
+    <Card className={className}>
+      <CardHeader title="Session trace" aside={aside} />
+      <CardContent className="pt-6">
+        <div
+          role="group"
+          aria-label={`${sessions.length} trading sessions, oldest first`}
+          className="relative flex h-64 min-w-0 items-stretch gap-[2px] sm:h-80 sm:gap-[3px]"
+          onMouseLeave={() => setHover(null)}
+        >
+          {sessions.length ? (
+            <>
+              {/* the zero line, behind the bars */}
+              <i aria-hidden className="absolute inset-x-0 h-px bg-border" style={{ bottom: `${base}%` }} />
+              {sessions.map((s, i) => {
+                const isBest = best?.day === s.day
+                const win = s.net >= 0
+                const size = (Math.abs(s.net) / span) * 100
+                const edge = { [win ? 'bottom' : 'top']: `${win ? base : 100 - base}%` }
+                return (
+                  <button
+                    key={s.day}
+                    type="button"
+                    onMouseEnter={() => setHover(s)}
+                    onFocus={() => setHover(s)}
+                    aria-label={`${fmtDay(s.day)}: ${s.positions.length} trades, ${fmtSigned(s.net)} USDT${isBest ? ', personal best' : ''}${s.elevatedLeverage ? ', elevated leverage' : ''}`}
+                    className={cn(
+                      'cell-in group relative min-w-[3px] flex-1 rounded-sm transition-opacity duration-300 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring',
+                      !inFocus(s) && 'opacity-20',
+                    )}
+                    style={{ animationDelay: `${Math.min(i * 10, 900)}ms` }}
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'absolute inset-x-0 min-h-[3px] rounded-[2px] transition-colors',
+                        isBest
+                          ? 'bg-accent-best'
+                          : win
+                            ? 'bg-up/80 group-hover:bg-up'
+                            : 'bg-down/80 group-hover:bg-down',
+                      )}
+                      style={{ ...edge, height: `${size}%` }}
+                    />
+                    {s.elevatedLeverage && (
+                      <span
+                        aria-hidden
+                        className="absolute left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-accent-risk"
+                        style={{
+                          [win ? 'bottom' : 'top']: `calc(${win ? base : 100 - base}% + ${size}% + 3px)`,
+                        }}
+                      />
+                    )}
+                  </button>
+                )
+              })}
+            </>
+          ) : (
+            <span className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
+              No closed sessions in this range.
+            </span>
+          )}
+        </div>
+      </CardContent>
 
-      <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl bg-card px-4 py-3 text-sm">
+      <CardFooter className="text-sm">
         {shown ? (
           <>
             <span className="num font-medium">{fmtDay(shown.day)}</span>
@@ -137,8 +158,8 @@ export function SessionTrace({ positions, focus, className }: Props) {
         ) : (
           <span className="text-muted-foreground">No closed sessions in this range.</span>
         )}
-      </div>
-    </div>
+      </CardFooter>
+    </Card>
   )
 }
 

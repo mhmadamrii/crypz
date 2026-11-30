@@ -125,11 +125,10 @@ function Landing() {
         <section className="border-y border-border">
           <div className="grid gap-px bg-border lg:grid-cols-3 [&>*]:bg-background">
             <div className="flex flex-col gap-5 p-6 sm:p-8">
-              <h2 className="text-xl font-medium tracking-tight">Edge by asset</h2>
               <p className="text-sm text-muted-foreground">
                 Net result, win rate and count per coin. Pick one and it lights up across the whole dashboard.
               </p>
-              <EdgeBars buckets={stats.byInstrument} focus={focus} onFocus={setFocus} limit={6} />
+              <EdgeBars title="Edge by asset" buckets={stats.byInstrument} focus={focus} onFocus={setFocus} limit={6} />
             </div>
             <div className="flex flex-col gap-5 p-6 sm:p-8">
               <h2 className="text-xl font-medium tracking-tight">When you trade well</h2>

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Card, CardContent, CardFooter, CardHeader } from './card'
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, XAxis, YAxis } from 'recharts'
 import type { CurvePoint } from '@crypz/exchanges'
 import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
@@ -32,7 +33,15 @@ function CurveTooltip({ active, payload }: { active?: boolean; payload?: { paylo
 }
 
 /** Cumulative realized PnL over close time. Steps, because PnL only changes when a position closes. */
-export function EquityCurve({ curve, maxDrawdown }: { curve: CurvePoint[]; maxDrawdown: number }) {
+export function EquityCurve({
+  curve,
+  maxDrawdown,
+  title,
+}: {
+  curve: CurvePoint[]
+  maxDrawdown: number
+  title: string
+}) {
   const dd = useMemo(() => {
     let peak = -Infinity
     let peakI = 0
@@ -49,68 +58,76 @@ export function EquityCurve({ curve, maxDrawdown }: { curve: CurvePoint[]; maxDr
 
   if (curve.length < 2)
     return (
-      <div className="grid h-48 place-items-center text-sm text-muted-foreground">
-        Not enough trades to draw a curve.
-      </div>
+      <Card>
+        <CardHeader title={title} />
+        <CardContent className="grid h-48 place-items-center text-sm text-muted-foreground">
+          Not enough trades to draw a curve.
+        </CardContent>
+        <CardFooter>Needs at least two closed positions.</CardFooter>
+      </Card>
     )
 
   const last = curve[curve.length - 1]
   const low = curve.reduce((m, c) => (c.v < m.v ? c : m), curve[0])
 
   return (
-    <figure className="flex flex-col gap-2">
-      <ChartContainer config={config} className="aspect-auto h-64 w-full">
-        <LineChart data={curve} margin={{ top: 8, right: 4, bottom: 0, left: 4 }} accessibilityLayer>
-          <CartesianGrid vertical={false} stroke="var(--hairline)" />
-          {dd.depth > 0 && (
-            <ReferenceArea
-              x1={curve[dd.from].t}
-              x2={curve[dd.to].t}
-              fill="var(--foreground)"
-              fillOpacity={0.05}
-              stroke="none"
-              ifOverflow="hidden"
-            />
-          )}
-          <ReferenceLine y={0} stroke="var(--border)" strokeDasharray="4 4" />
-          <XAxis
-            dataKey="t"
-            type="number"
-            scale="time"
-            domain={['dataMin', 'dataMax']}
-            tickFormatter={fmtDay}
-            tick={AXIS_TICK}
-            tickLine={false}
-            axisLine={{ stroke: 'var(--border)' }}
-            minTickGap={48}
-          />
-          <YAxis
-            orientation="right"
-            tickFormatter={(v: number) => fmtSigned(v, 0)}
-            tick={AXIS_TICK}
-            tickLine={false}
-            axisLine={false}
-            width={44}
-          />
-          <ChartTooltip
-            cursor={{ stroke: 'var(--muted-foreground)', strokeWidth: 1, strokeDasharray: '2 3' }}
-            content={<CurveTooltip />}
-            isAnimationActive={false}
-          />
-          <Line
-            dataKey="v"
-            type="stepAfter"
-            stroke="var(--color-v)"
-            strokeWidth={1.5}
-            dot={false}
-            isAnimationActive={false}
-            activeDot={({ cx, cy }: { cx?: number; cy?: number }) => (
-              <rect x={(cx ?? 0) - 3.5} y={(cy ?? 0) - 3.5} width={7} height={7} fill="var(--foreground)" />
+    <Card>
+      <CardHeader title={title} />
+      {/* the plot fills whatever height the card is given, so a card beside a taller one stays level */}
+      <CardContent className="relative min-h-72 p-0">
+        <ChartContainer config={config} className="absolute inset-x-4 inset-y-4 aspect-auto h-auto w-auto sm:inset-x-5">
+          <LineChart data={curve} margin={{ top: 8, right: 4, bottom: 0, left: 4 }} accessibilityLayer>
+            <CartesianGrid vertical={false} stroke="var(--hairline)" />
+            {dd.depth > 0 && (
+              <ReferenceArea
+                x1={curve[dd.from].t}
+                x2={curve[dd.to].t}
+                fill="var(--foreground)"
+                fillOpacity={0.05}
+                stroke="none"
+                ifOverflow="hidden"
+              />
             )}
-          />
-        </LineChart>
-      </ChartContainer>
-      <figcaption className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <ReferenceLine y={0} stroke="var(--border)" strokeDasharray="4 4" />
+            <XAxis
+              dataKey="t"
+              type="number"
+              scale="time"
+              domain={['dataMin', 'dataMax']}
+              tickFormatter={fmtDay}
+              tick={AXIS_TICK}
+              tickLine={false}
+              axisLine={{ stroke: 'var(--border)' }}
+              minTickGap={48}
+            />
+            <YAxis
+              orientation="right"
+              tickFormatter={(v: number) => fmtSigned(v, 0)}
+              tick={AXIS_TICK}
+              tickLine={false}
+              axisLine={false}
+              width={44}
+            />
+            <ChartTooltip
+              cursor={{ stroke: 'var(--muted-foreground)', strokeWidth: 1, strokeDasharray: '2 3' }}
+              content={<CurveTooltip />}
+              isAnimationActive={false}
+            />
+            <Line
+              dataKey="v"
+              type="stepAfter"
+              stroke="var(--color-v)"
+              strokeWidth={1.5}
+              dot={false}
+              isAnimationActive={false}
+              activeDot={({ cx, cy }: { cx?: number; cy?: number }) => (
+                <rect x={(cx ?? 0) - 3.5} y={(cy ?? 0) - 3.5} width={7} height={7} fill="var(--foreground)" />
+              )}
+            />
+          </LineChart>
+        </ChartContainer>
+      </CardContent>
+      <CardFooter>
         <span>
           Now <span className={cn('num', tone(last.v))}>{fmtSigned(last.v)}</span> · low{' '}
           <span className="num text-down">{fmtSigned(low.v)}</span> on {fmtDay(low.t)}
@@ -118,7 +135,7 @@ export function EquityCurve({ curve, maxDrawdown }: { curve: CurvePoint[]; maxDr
         <span>
           Shaded: max drawdown <span className="num text-down">−{maxDrawdown.toFixed(2)}</span> · hover for each close
         </span>
-      </figcaption>
-    </figure>
+      </CardFooter>
+    </Card>
   )
 }

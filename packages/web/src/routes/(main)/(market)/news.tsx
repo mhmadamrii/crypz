@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { ArrowUpRight, X } from 'lucide-react'
 import { PageHeader } from '@/components/app/page-header'
+import { Card, CardContent, CardFooter, CardHeader } from '@/components/dashboard/card'
+import { hueStyle } from '@/components/news/hue'
 import { Odds } from '@/components/news/odds'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -10,10 +12,10 @@ import { newsQuery, usePortfolio } from '@/lib/queries'
 import { searchText } from '@/lib/search'
 import { cn } from '@/lib/utils'
 
-// Market news: headlines from publisher feeds, newest first, by day. The page reads like the position ledger: one
-// ruled row per story, the time in mono, the source as a label, the headline linking out to the publisher. Coins
-// the story names are chips; a coin you have traded is an inverted chip and marks its row with a filled square, so
-// what touches your book stands out without reordering the tape. Filters live in the URL, like the asset focus.
+// Market news: headlines from publisher feeds, newest first, one card per day. A row is the time, the publisher as a
+// coloured pill, the headline linking out, and the coins the story names as coloured chips; every publisher and coin
+// keeps its own hue. A coin you have traded gets a solid chip and a violet dot on its row, so what touches your book
+// stands out without reordering the tape. Filters live in the URL, like the asset focus.
 // Prediction-market odds on crypto prices head the column: the crowd's price view beside the stories moving it.
 
 type Search = { source?: string; coin?: string; mine?: boolean }
@@ -108,64 +110,81 @@ function News() {
           </span>
         )}
       </PageHeader>
-      <main className="grid grid-cols-[minmax(0,1fr)] gap-8 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-12">
+      <main className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start">
         {/* phones: filters above the list, as one scrolling row of chips */}
         <div className="min-w-0 lg:hidden">{filters}</div>
         <section aria-label="Headlines" className="min-w-0">
-          <Odds mine={mine} className="mb-10" />
+          <Odds mine={mine} className="mb-6" />
           {q.isPending ? (
             <ListSkeleton />
           ) : q.isError ? (
-            <div className="border border-border p-6">
-              <p className="font-medium">Could not load the news</p>
-              <p className="mt-1 text-sm text-muted-foreground">{q.error.message}</p>
-              <Button variant="outline" size="sm" className="mt-4" onClick={() => q.refetch()}>
-                Try again
-              </Button>
-            </div>
-          ) : !shown.length ? (
-            <div className="border border-dashed border-border p-8 text-center">
-              <p className="font-medium">{filtered ? 'No headlines match these filters' : 'No headlines yet'}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {filtered
-                  ? `Nothing in the latest ${items.length} stories${search.coin ? ` names ${search.coin}` : ''}${search.mine ? ' or a coin you have traded' : ''}.`
-                  : 'The feeds returned nothing. They are checked again in a few minutes.'}
-              </p>
-              {filtered && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-4"
-                  onClick={() => set({ source: undefined, coin: undefined, mine: undefined })}
-                >
-                  Clear filters
+            <Card>
+              <CardHeader title="News" />
+              <CardContent className="py-8 text-center">
+                <p className="font-medium">Could not load the news</p>
+                <p className="mt-1 text-sm text-muted-foreground">{q.error.message}</p>
+                <Button variant="outline" size="sm" className="mt-4" onClick={() => q.refetch()}>
+                  Try again
                 </Button>
-              )}
-            </div>
+              </CardContent>
+              <CardFooter>The feeds are checked again in a few minutes.</CardFooter>
+            </Card>
+          ) : !shown.length ? (
+            <Card>
+              <CardHeader title="Headlines" />
+              <CardContent className="py-10 text-center">
+                <p className="font-medium">{filtered ? 'No headlines match these filters' : 'No headlines yet'}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {filtered
+                    ? `Nothing in the latest ${items.length} stories${search.coin ? ` names ${search.coin}` : ''}${search.mine ? ' or a coin you have traded' : ''}.`
+                    : 'The feeds returned nothing. They are checked again in a few minutes.'}
+                </p>
+                {filtered && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-4"
+                    onClick={() => set({ source: undefined, coin: undefined, mine: undefined })}
+                  >
+                    Clear filters
+                  </Button>
+                )}
+              </CardContent>
+              <CardFooter>Stories are checked against {items.length} headlines.</CardFooter>
+            </Card>
           ) : (
-            <div className="flex flex-col gap-8">
-              {days.map((d) => (
-                <section key={d.label} aria-label={d.label}>
-                  <h2 className="flex items-baseline justify-between border-b border-border pb-2 label">
-                    <span>{d.label}</span>
-                    <span>{d.items.length}</span>
-                  </h2>
-                  <ol>
-                    {d.items.map((i) => (
-                      <Row key={i.id} item={i} mine={mine} onCoin={(c) => set({ coin: c })} />
-                    ))}
-                  </ol>
-                </section>
-              ))}
+            <div className="flex flex-col gap-6">
+              {days.map((d) => {
+                const yours = d.items.filter((i) => i.coins.some((c) => mine.has(c))).length
+                return (
+                  <Card key={d.label} aria-label={d.label}>
+                    <CardHeader
+                      title={d.label}
+                      aside={<span className="rounded-full bg-accent px-2 py-0.5 num text-xs">{d.items.length}</span>}
+                    />
+                    <CardContent className="p-0">
+                      <ol>
+                        {d.items.map((i) => (
+                          <Row key={i.id} item={i} mine={mine} onCoin={(c) => set({ coin: c })} />
+                        ))}
+                      </ol>
+                    </CardContent>
+                    <CardFooter>
+                      <span className="num">
+                        {d.items.length} {d.items.length === 1 ? 'story' : 'stories'}
+                        {yours > 0 && ` · ${yours} name a coin you trade`}
+                      </span>
+                    </CardFooter>
+                  </Card>
+                )
+              })}
               <p className="text-xs text-muted-foreground">
                 Headlines and summaries from each publisher’s RSS feed; stories open on their site.
               </p>
             </div>
           )}
         </section>
-        <aside className="hidden lg:block">
-          <div className="sticky top-24">{filters}</div>
-        </aside>
+        <aside className="hidden lg:sticky lg:top-24 lg:block">{filters}</aside>
       </main>
     </>
   )
@@ -174,7 +193,7 @@ function News() {
 function Row({ item, mine, onCoin }: { item: Item; mine: Set<string>; onCoin: (c: string) => void }) {
   const yours = item.coins.some((c) => mine.has(c))
   return (
-    <li className="relative grid grid-cols-[3rem_minmax(0,1fr)] gap-x-4 border-b border-hairline py-4 sm:grid-cols-[3.5rem_minmax(0,1fr)]">
+    <li className="relative grid grid-cols-[3rem_minmax(0,1fr)] gap-x-4 border-b border-hairline px-4 py-4 last:border-b-0 sm:grid-cols-[3.5rem_minmax(0,1fr)] sm:px-5">
       <time
         dateTime={new Date(item.publishedAt).toISOString()}
         title={fullDate(item.publishedAt)}
@@ -184,14 +203,19 @@ function Row({ item, mine, onCoin }: { item: Item; mine: Set<string>; onCoin: (c
       </time>
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          {yours && <i aria-label="Names a coin you trade" className="size-1.5 shrink-0 bg-foreground" />}
-          <span className="label">{item.source}</span>
+          {yours && <i aria-label="Names a coin you trade" className="size-1.5 shrink-0 rounded-full bg-accent-best" />}
+          <span
+            style={hueStyle(item.source)}
+            className="rounded-full hue-tint px-2 py-0.5 text-[11px] font-medium tracking-wide"
+          >
+            {item.source}
+          </span>
         </div>
         <a
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="group mt-1 block text-base leading-snug font-medium tracking-[-0.015em] text-pretty underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
+          className="group mt-1.5 block text-[15px] leading-snug font-medium tracking-[-0.015em] text-pretty underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
         >
           {item.title}
           <ArrowUpRight
@@ -202,18 +226,17 @@ function Row({ item, mine, onCoin }: { item: Item; mine: Set<string>; onCoin: (c
         </a>
         {item.summary && <p className="mt-1 line-clamp-2 text-sm text-pretty text-muted-foreground">{item.summary}</p>}
         {item.coins.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
             {item.coins.map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => onCoin(c)}
+                style={hueStyle(c)}
                 title={mine.has(c) ? `${c} · you trade it. Show only ${c} news` : `Show only ${c} news`}
                 className={cn(
-                  'h-5 px-1.5 num text-[11px]',
-                  mine.has(c)
-                    ? 'bg-foreground text-background'
-                    : 'text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] hover:text-foreground',
+                  'h-5 rounded-full px-2 num text-[11px] transition-opacity hover:opacity-80',
+                  mine.has(c) ? 'hue-solid text-background' : 'hue-tint',
                 )}
               >
                 {c}
@@ -245,122 +268,138 @@ function Filters({
 }) {
   const option = (active: boolean) =>
     cn(
-      'flex h-8 shrink-0 items-center gap-2 px-2.5 text-sm whitespace-nowrap disabled:pointer-events-none disabled:opacity-40 lg:w-full',
+      'flex h-8 shrink-0 items-center gap-2 rounded-lg px-2.5 text-sm whitespace-nowrap disabled:pointer-events-none disabled:opacity-40 lg:w-full',
       active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
     )
+  const active = [search.source, search.coin, search.mine ? 'mine' : ''].filter(Boolean).length
   return (
-    <div className="flex flex-col gap-6">
-      <fieldset className="min-w-0">
-        <legend className="mb-2 label">Show</legend>
-        <div className="flex gap-1 overflow-x-auto lg:flex-col">
-          <button
-            type="button"
-            aria-pressed={!search.mine}
-            className={option(!search.mine)}
-            onClick={() => set({ mine: undefined })}
-          >
-            All stories <span className="ml-auto num text-[11px]">{total}</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={!!search.mine}
-            className={option(!!search.mine)}
-            onClick={() => set({ mine: true })}
-            disabled={!mine.size}
-            title={mine.size ? undefined : 'No position history yet to tell which coins you trade'}
-          >
-            <i aria-hidden className="size-1.5 bg-foreground" /> Coins you trade
-          </button>
-        </div>
-      </fieldset>
-
-      <fieldset className="min-w-0">
-        <legend className="mb-2 label">Source</legend>
-        <div className="flex gap-1 overflow-x-auto lg:flex-col">
-          <button
-            type="button"
-            aria-pressed={!search.source}
-            className={option(!search.source)}
-            onClick={() => set({ source: undefined })}
-          >
-            All publishers
-          </button>
-          {sources.map((s) => (
-            <button
-              key={s.name}
-              type="button"
-              aria-pressed={search.source === s.name}
-              className={option(search.source === s.name)}
-              onClick={() => set({ source: search.source === s.name ? undefined : s.name })}
-              title={
-                s.ok
-                  ? undefined
-                  : `Could not reach ${s.name} on the last check${s.fetchedAt ? `; showing stories from ${time(s.fetchedAt)}` : ''}`
-              }
-            >
-              {/* filled: the feed answered on the last check; hollow: it did not */}
-              <i
-                aria-hidden
-                className={cn(
-                  'size-1.5 shrink-0',
-                  s.ok ? 'bg-foreground' : 'shadow-[inset_0_0_0_1px_var(--foreground)]',
-                )}
-              />
-              {s.name}
-              <span className="ml-auto num text-[11px]">{s.ok ? s.count : 'stale'}</span>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
-      {coins.length > 0 && (
+    <Card>
+      <CardHeader
+        title="Filters"
+        aside={active > 0 && <span className="rounded-full bg-accent px-2 py-0.5 num text-xs">{active}</span>}
+      />
+      <CardContent className="flex flex-col gap-6">
         <fieldset className="min-w-0">
-          <legend className="mb-2 flex w-full items-center justify-between label">
-            Coins
-            {search.coin && (
+          <legend className="mb-2 label">Show</legend>
+          <div className="flex gap-1 overflow-x-auto lg:flex-col">
+            <button
+              type="button"
+              aria-pressed={!search.mine}
+              className={option(!search.mine)}
+              onClick={() => set({ mine: undefined })}
+            >
+              All stories <span className="ml-auto num text-[11px]">{total}</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={!!search.mine}
+              className={option(!!search.mine)}
+              onClick={() => set({ mine: true })}
+              disabled={!mine.size}
+              title={mine.size ? undefined : 'No position history yet to tell which coins you trade'}
+            >
+              <i aria-hidden className="size-1.5 rounded-full bg-accent-best" /> Coins you trade
+            </button>
+          </div>
+        </fieldset>
+
+        <fieldset className="min-w-0">
+          <legend className="mb-2 label">Source</legend>
+          <div className="flex gap-1 overflow-x-auto lg:flex-col">
+            <button
+              type="button"
+              aria-pressed={!search.source}
+              className={option(!search.source)}
+              onClick={() => set({ source: undefined })}
+            >
+              All publishers
+            </button>
+            {sources.map((s) => (
               <button
+                key={s.name}
                 type="button"
-                onClick={() => set({ coin: undefined })}
-                className="flex items-center gap-1 normal-case hover:text-foreground"
+                aria-pressed={search.source === s.name}
+                className={option(search.source === s.name)}
+                onClick={() => set({ source: search.source === s.name ? undefined : s.name })}
+                title={
+                  s.ok
+                    ? undefined
+                    : `Could not reach ${s.name} on the last check${s.fetchedAt ? `; showing stories from ${time(s.fetchedAt)}` : ''}`
+                }
               >
-                <X className="size-3" /> {search.coin}
-              </button>
-            )}
-          </legend>
-          <div className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-wrap">
-            {coins.map(([c, n]) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={search.coin === c}
-                onClick={() => set({ coin: search.coin === c ? undefined : c })}
-                className={cn(
-                  'flex h-7 shrink-0 items-center gap-1.5 px-2 num text-[11px]',
-                  search.coin === c
-                    ? 'bg-foreground text-background'
-                    : 'text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] hover:text-foreground',
-                )}
-              >
-                {mine.has(c) && (
-                  <i aria-hidden className={cn('size-1.5', search.coin === c ? 'bg-background' : 'bg-foreground')} />
-                )}
-                {c}
-                <span className={search.coin === c ? '' : 'text-muted-foreground'}>{n}</span>
+                {/* the publisher's own colour: solid when its feed answered on the last check, hollow when it did not */}
+                <i
+                  aria-hidden
+                  style={hueStyle(s.name)}
+                  className={cn(
+                    'size-2 shrink-0 rounded-full',
+                    s.ok ? 'hue-solid' : 'shadow-[inset_0_0_0_1.5px_oklch(var(--hue-l)_0.15_var(--h))]',
+                  )}
+                />
+                {s.name}
+                <span className="ml-auto num text-[11px]">{s.ok ? s.count : 'stale'}</span>
               </button>
             ))}
           </div>
         </fieldset>
-      )}
-    </div>
+
+        {coins.length > 0 && (
+          <fieldset className="min-w-0">
+            <legend className="mb-2 flex w-full items-center justify-between label">
+              Coins
+              {search.coin && (
+                <button
+                  type="button"
+                  onClick={() => set({ coin: undefined })}
+                  className="flex items-center gap-1 normal-case hover:text-foreground"
+                >
+                  <X className="size-3" /> {search.coin}
+                </button>
+              )}
+            </legend>
+            <div className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-wrap">
+              {coins.map(([c, n]) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={search.coin === c}
+                  onClick={() => set({ coin: search.coin === c ? undefined : c })}
+                  style={hueStyle(c)}
+                  className={cn(
+                    'flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 num text-[11px] transition-opacity hover:opacity-80',
+                    search.coin === c || mine.has(c) ? 'hue-solid text-background' : 'hue-tint',
+                  )}
+                >
+                  {c}
+                  <span className="opacity-70">{n}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+      </CardContent>
+      <CardFooter>
+        <span className="num">{active ? `${active} filter${active === 1 ? '' : 's'} on` : 'No filters on'}</span>
+        {active > 0 && (
+          <button
+            type="button"
+            className="rounded-md px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
+            onClick={() => set({ source: undefined, coin: undefined, mine: undefined })}
+          >
+            Clear
+          </button>
+        )}
+      </CardFooter>
+    </Card>
   )
 }
 
 function ListSkeleton() {
   return (
-    <div aria-busy aria-label="Loading headlines" className="flex flex-col">
-      <Skeleton className="mb-2 h-4 w-40" />
+    <Card aria-busy aria-label="Loading headlines">
+      <CardHeader title="Headlines" />
       {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-4 border-b border-hairline py-4">
+        <div key={i} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-4 border-b border-hairline px-5 py-4">
           <Skeleton className="h-4 w-10" />
           <div className="flex flex-col gap-2">
             <Skeleton className="h-3 w-20" />
@@ -369,6 +408,7 @@ function ListSkeleton() {
           </div>
         </div>
       ))}
-    </div>
+      <CardFooter>Loading headlines…</CardFooter>
+    </Card>
   )
 }

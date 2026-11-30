@@ -18,6 +18,15 @@ export const portfolioQuery = () =>
     staleTime: 60_000,
   })
 
+/** What is open now. Polled only while someone is looking at it (`live`), since marks move every second. */
+export const openPositionsQuery = (live: boolean) =>
+  queryOptions({
+    queryKey: ['portfolio', 'open'],
+    queryFn: () => unwrap(api.portfolio.open.$get()),
+    staleTime: 5_000,
+    refetchInterval: live ? 10_000 : false,
+  })
+
 export const tickerQuery = (exchange: ExchangeId, symbol: string) =>
   queryOptions({
     queryKey: ['ticker', exchange, symbol],

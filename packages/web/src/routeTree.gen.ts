@@ -18,7 +18,6 @@ import { Route as publicLoginRouteImport } from './routes/(public)/login'
 import { Route as mainaccountExchangeRouteRouteImport } from './routes/(main)/(account)/$exchange/route'
 import { Route as mainmarketIntelligenceRouteImport } from './routes/(main)/(market)/intelligence'
 import { Route as mainmarketNewsRouteImport } from './routes/(main)/(market)/news'
-import { Route as mainmarketStrategiesRouteImport } from './routes/(main)/(market)/strategies'
 import { Route as mainmarketTradeRouteImport } from './routes/(main)/(market)/trade'
 import { Route as mainmarketWorkspaceRouteImport } from './routes/(main)/(market)/workspace'
 import { Route as mainSettingsExchangesRouteImport } from './routes/(main)/settings/exchanges'
@@ -72,11 +71,6 @@ const mainmarketNewsRoute = mainmarketNewsRouteImport.update({
   path: '/news',
   getParentRoute: () => mainRouteRoute,
 } as any)
-const mainmarketStrategiesRoute = mainmarketStrategiesRouteImport.update({
-  id: '/(market)/strategies',
-  path: '/strategies',
-  getParentRoute: () => mainRouteRoute,
-} as any)
 const mainmarketTradeRoute = mainmarketTradeRouteImport.update({
   id: '/(market)/trade',
   path: '/trade',
@@ -128,7 +122,6 @@ export interface FileRoutesByFullPath {
   '/$exchange': typeof mainaccountExchangeRouteRouteWithChildren
   '/intelligence': typeof mainmarketIntelligenceRoute
   '/news': typeof mainmarketNewsRoute
-  '/strategies': typeof mainmarketStrategiesRoute
   '/trade': typeof mainmarketTradeRoute
   '/workspace': typeof mainmarketWorkspaceRoute
   '/settings/exchanges': typeof mainSettingsExchangesRoute
@@ -146,7 +139,6 @@ export interface FileRoutesByTo {
   '/$exchange': typeof mainaccountExchangeRouteRouteWithChildren
   '/intelligence': typeof mainmarketIntelligenceRoute
   '/news': typeof mainmarketNewsRoute
-  '/strategies': typeof mainmarketStrategiesRoute
   '/trade': typeof mainmarketTradeRoute
   '/workspace': typeof mainmarketWorkspaceRoute
   '/settings/exchanges': typeof mainSettingsExchangesRoute
@@ -167,7 +159,6 @@ export interface FileRoutesById {
   '/(main)/(account)/$exchange': typeof mainaccountExchangeRouteRouteWithChildren
   '/(main)/(market)/intelligence': typeof mainmarketIntelligenceRoute
   '/(main)/(market)/news': typeof mainmarketNewsRoute
-  '/(main)/(market)/strategies': typeof mainmarketStrategiesRoute
   '/(main)/(market)/trade': typeof mainmarketTradeRoute
   '/(main)/(market)/workspace': typeof mainmarketWorkspaceRoute
   '/(main)/settings/exchanges': typeof mainSettingsExchangesRoute
@@ -187,7 +178,6 @@ export interface FileRouteTypes {
     | '/$exchange'
     | '/intelligence'
     | '/news'
-    | '/strategies'
     | '/trade'
     | '/workspace'
     | '/settings/exchanges'
@@ -205,7 +195,6 @@ export interface FileRouteTypes {
     | '/$exchange'
     | '/intelligence'
     | '/news'
-    | '/strategies'
     | '/trade'
     | '/workspace'
     | '/settings/exchanges'
@@ -225,7 +214,6 @@ export interface FileRouteTypes {
     | '/(main)/(account)/$exchange'
     | '/(main)/(market)/intelligence'
     | '/(main)/(market)/news'
-    | '/(main)/(market)/strategies'
     | '/(main)/(market)/trade'
     | '/(main)/(market)/workspace'
     | '/(main)/settings/exchanges'
@@ -304,13 +292,6 @@ declare module '@tanstack/react-router' {
       path: '/news'
       fullPath: '/news'
       preLoaderRoute: typeof mainmarketNewsRouteImport
-      parentRoute: typeof mainRouteRoute
-    }
-    '/(main)/(market)/strategies': {
-      id: '/(main)/(market)/strategies'
-      path: '/strategies'
-      fullPath: '/strategies'
-      preLoaderRoute: typeof mainmarketStrategiesRouteImport
       parentRoute: typeof mainRouteRoute
     }
     '/(main)/(market)/trade': {
@@ -394,7 +375,6 @@ interface mainRouteRouteChildren {
   mainaccountExchangeRouteRoute: typeof mainaccountExchangeRouteRouteWithChildren
   mainmarketIntelligenceRoute: typeof mainmarketIntelligenceRoute
   mainmarketNewsRoute: typeof mainmarketNewsRoute
-  mainmarketStrategiesRoute: typeof mainmarketStrategiesRoute
   mainmarketTradeRoute: typeof mainmarketTradeRoute
   mainmarketWorkspaceRoute: typeof mainmarketWorkspaceRoute
   mainSettingsExchangesRoute: typeof mainSettingsExchangesRoute
@@ -407,7 +387,6 @@ const mainRouteRouteChildren: mainRouteRouteChildren = {
   mainaccountExchangeRouteRoute: mainaccountExchangeRouteRouteWithChildren,
   mainmarketIntelligenceRoute: mainmarketIntelligenceRoute,
   mainmarketNewsRoute: mainmarketNewsRoute,
-  mainmarketStrategiesRoute: mainmarketStrategiesRoute,
   mainmarketTradeRoute: mainmarketTradeRoute,
   mainmarketWorkspaceRoute: mainmarketWorkspaceRoute,
   mainSettingsExchangesRoute: mainSettingsExchangesRoute,

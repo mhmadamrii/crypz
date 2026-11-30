@@ -4,6 +4,7 @@ import { ArrowUp, LoaderCircle } from 'lucide-react'
 import type { InsightsResult } from '@crypz/api'
 import type { Insight } from '@crypz/exchanges'
 import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardFooter, CardHeader } from './card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/segmented'
@@ -47,63 +48,73 @@ export function Insights({
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border">
-      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-        <h3 className="flex items-center gap-2 text-[15px] font-medium">
-          <svg viewBox="0 0 3 3" className="size-3" shapeRendering="crispEdges" aria-hidden>
-            <rect x="0" y="0" width="1" height="1" fill="currentColor" />
-            <rect x="2" y="0" width="1" height="1" fill="currentColor" />
-            <rect x="1" y="1" width="1" height="1" fill="currentColor" />
-            <rect x="0" y="2" width="1" height="1" fill="currentColor" />
-            <rect x="2" y="2" width="1" height="1" fill="currentColor" />
-          </svg>
-          Insights
-        </h3>
-        {scope && <span className="mr-auto num text-xs text-muted-foreground">{scope}</span>}
-        {hasAi ? (
-          <Segmented label="Insight source" options={VIEWS} value={view} onChange={setPicked} />
-        ) : configured ? (
-          <Button variant="outline" size="xs" onClick={ask} disabled={insights.length === 0}>
-            Read with Gemini
-          </Button>
+    <Card className="h-full">
+      <CardHeader
+        title={
+          <span className="flex items-center gap-2">
+            <svg viewBox="0 0 3 3" className="size-3" shapeRendering="crispEdges" aria-hidden>
+              <rect x="0" y="0" width="1" height="1" fill="currentColor" />
+              <rect x="2" y="0" width="1" height="1" fill="currentColor" />
+              <rect x="1" y="1" width="1" height="1" fill="currentColor" />
+              <rect x="0" y="2" width="1" height="1" fill="currentColor" />
+              <rect x="2" y="2" width="1" height="1" fill="currentColor" />
+            </svg>
+            Insights
+          </span>
+        }
+        aside={
+          <span className="flex items-center gap-3">
+            {scope && <span className="num text-xs text-muted-foreground">{scope}</span>}
+            {hasAi ? (
+              <Segmented label="Insight source" options={VIEWS} value={view} onChange={setPicked} />
+            ) : configured ? (
+              <Button variant="outline" size="xs" onClick={ask} disabled={insights.length === 0}>
+                Read with Gemini
+              </Button>
+            ) : (
+              <Badge variant="outline" className="num font-normal text-muted-foreground">
+                {status.isPending ? 'Gemini' : 'Gemini · not connected'}
+              </Badge>
+            )}
+          </span>
+        }
+      />
+
+      <CardContent className="flex flex-col p-0">
+        {view === 'Rules' ? (
+          <ol className="flex flex-1 flex-col">
+            {insights.length ? (
+              insights.map((i, n) => (
+                <li key={n} className="flex gap-3 border-b border-hairline px-4 py-3 text-sm leading-relaxed">
+                  <i className={cn('mt-1.5 size-2 shrink-0', MARK[i.tone])} aria-hidden />
+                  <span>{i.text}</span>
+                </li>
+              ))
+            ) : (
+              <li className="px-4 py-6 text-sm text-muted-foreground">Close a few trades to get readouts.</li>
+            )}
+          </ol>
         ) : (
-          <Badge variant="outline" className="num font-normal text-muted-foreground">
-            {status.isPending ? 'Gemini' : 'Gemini · not connected'}
-          </Badge>
+          <AiView query={ai} onRetry={ask} />
         )}
-      </div>
+      </CardContent>
 
-      {view === 'Rules' ? (
-        <ol className="flex flex-1 flex-col">
-          {insights.length ? (
-            insights.map((i, n) => (
-              <li key={n} className="flex gap-3 border-b border-hairline px-4 py-3 text-sm leading-relaxed">
-                <i className={cn('mt-1.5 size-2 shrink-0', MARK[i.tone])} aria-hidden />
-                <span>{i.text}</span>
-              </li>
-            ))
-          ) : (
-            <li className="px-4 py-6 text-sm text-muted-foreground">Close a few trades to get readouts.</li>
-          )}
-        </ol>
-      ) : (
-        <AiView query={ai} onRetry={ask} />
-      )}
-
-      <p className="px-4 pt-3 text-xs text-pretty text-muted-foreground">
-        {view === 'Gemini'
-          ? 'Gemini read the stats above (never your keys or orders). It reviews your process; it does not call trades.'
-          : configured
-            ? 'Computed from your history by fixed rules. Gemini can read the same stats when you ask.'
-            : 'Computed from your history by fixed rules. AI answers arrive once Gemini is set up on the server.'}
-      </p>
-      <form className="flex gap-2 p-4" onSubmit={(e) => e.preventDefault()}>
-        <Input placeholder="Ask about your trades…" disabled aria-label="Ask about your trades (coming soon)" />
-        <Button size="icon" disabled aria-label="Send">
-          <ArrowUp />
-        </Button>
-      </form>
-    </div>
+      <CardFooter className="flex-col items-stretch gap-3 py-3">
+        <p className="text-xs text-pretty text-muted-foreground">
+          {view === 'Gemini'
+            ? 'Gemini read the stats above (never your keys or orders). It reviews your process; it does not call trades.'
+            : configured
+              ? 'Computed from your history by fixed rules. Gemini can read the same stats when you ask.'
+              : 'Computed from your history by fixed rules. AI answers arrive once Gemini is set up on the server.'}
+        </p>
+        <form className="flex gap-2" onSubmit={(e) => e.preventDefault()}>
+          <Input placeholder="Ask about your trades…" disabled aria-label="Ask about your trades (coming soon)" />
+          <Button size="icon" disabled aria-label="Send">
+            <ArrowUp />
+          </Button>
+        </form>
+      </CardFooter>
+    </Card>
   )
 }
 

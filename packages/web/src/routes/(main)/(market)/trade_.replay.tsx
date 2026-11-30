@@ -21,8 +21,6 @@ import { BAR_MS, type Bar, type ExchangeId } from '@crypz/exchanges'
 import { DrawingToolbar } from '@/components/drawings/toolbar'
 import { IndicatorMenu } from '@/components/indicators/menu'
 import { useFootprintHistory } from '@/components/indicators/use-footprint-history'
-import { StrategyMenu } from '@/components/strategies/strategy-menu'
-import { useStrategy } from '@/components/strategies/use-strategy'
 import { InstrumentSelect } from '@/components/trade/instrument-select'
 import { IntervalBar, useIntervalHotkeys } from '@/components/trade/interval-bar'
 import { zoneLabel } from '@/components/trade/chart-kit'
@@ -35,7 +33,6 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { mergeCandles } from '@/lib/candles'
 import { DEFAULT_BAR, DEFAULT_SYMBOL, MARKET_EXCHANGE, symbolBarSearch } from '@/lib/market'
 import { useIndicators } from '@/lib/indicators/store'
-import { STRATEGIES, strategyById, type Series } from '@/lib/strategies'
 import { replayCandlesQuery, replayFineQuery, useInstruments } from '@/lib/queries'
 import {
   DEFAULT_LEVERAGE,
@@ -65,7 +62,7 @@ import {
 import { searchText } from '@/lib/search'
 import { cn } from '@/lib/utils'
 
-type Search = { symbol?: string; bar?: Bar; from?: string; equity?: string; lev?: string; strategy?: string }
+type Search = { symbol?: string; bar?: Bar; from?: string; equity?: string; lev?: string }
 
 const SPEEDS = [1, 2, 5, 10] // bars per second
 const DAY = 864e5
@@ -76,7 +73,6 @@ export const Route = createFileRoute('/(main)/(market)/trade_/replay')({
     from: typeof s.from === 'string' && LOCAL_MINUTE.test(s.from) ? s.from : undefined,
     equity: /^\d*\.?\d*$/.test(searchText(s.equity) ?? 'x') ? searchText(s.equity) : undefined,
     lev: LEVERAGES.map(String).includes(searchText(s.lev) ?? '') ? searchText(s.lev) : undefined,
-    strategy: STRATEGIES.find((x) => x.id === s.strategy)?.id,
   }),
   head: () => ({ meta: [{ title: 'Replay · crypz' }] }),
   component: Replay,
@@ -127,11 +123,6 @@ function Replay() {
           <span className="hidden xl:inline">Random</span>
         </Button>
         <IndicatorMenu barMs={BAR_MS[bar]} className="hidden md:inline-flex" />
-        <StrategyMenu
-          value={search.strategy}
-          onChange={(id) => set({ strategy: id })}
-          className="hidden md:inline-flex"
-        />
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <span className="hidden sm:contents">
             <ThemeToggle />
@@ -157,8 +148,6 @@ function Replay() {
         onEquity={(v) => set({ equity: v || undefined })}
         leverage={Number(search.lev ?? DEFAULT_LEVERAGE)}
         onLeverage={(n) => set({ lev: n === DEFAULT_LEVERAGE ? undefined : String(n) })}
-        strategy={search.strategy}
-        onStrategy={(id) => set({ strategy: id })}
         panel={panel}
         onPanel={setPanel}
       />
@@ -202,8 +191,6 @@ function ReplaySession({
   onEquity,
   leverage,
   onLeverage,
-  strategy,
-  onStrategy,
   panel,
   onPanel,
 }: {
@@ -218,9 +205,6 @@ function ReplaySession({
   /** Leverage for the next order; an open position keeps the leverage it was opened with. */
   leverage: number
   onLeverage: (n: number) => void
-  /** The strategy whose checklist shows over the chart (its id), if any. */
-  strategy: string | undefined
-  onStrategy: (id: string | undefined) => void
   /** Ticket + log column shown, or folded to a rail. */
   panel: boolean
   onPanel: (open: boolean) => void
@@ -259,11 +243,9 @@ function ReplaySession({
     const closed = cursor < 0 ? [] : candles.slice(0, cursor + 1)
     return partial ? [...closed, partial] : closed
   }, [candles, cursor, partial])
-  // Other timeframes, loaded from the session start and paged ahead of the clock. Fetched only while something
-  // reads them: the bias indicator (a timeframe above the chart's) and the chosen strategy (the timeframes it
-  // names, other than the chart's own). Two readers of one timeframe share one query.
+  // A higher timeframe, loaded from the session start and paged ahead of the clock, only while the bias indicator
+  // reads it.
   const indicatorState = useIndicators()
-  const strategyDef = strategyById(strategy)
   const biasFrame = indicatorState.bias.higher
   const higher = useFrame(
     exchange,
@@ -272,27 +254,6 @@ function ReplaySession({
     state.now,
     indicatorState.bias.on && BAR_MS[biasFrame] > BAR_MS[bar] ? biasFrame : null,
   )
-  const frames = strategyDef?.frames ?? []
-  const slot = (i: number) => (frames[i] && frames[i] !== bar ? frames[i] : null)
-  const f0 = useFrame(exchange, symbol, from, state.now, slot(0))
-  const f1 = useFrame(exchange, symbol, from, state.now, slot(1))
-  const f2 = useFrame(exchange, symbol, from, state.now, slot(2))
-  const closedChart = useMemo(() => (cursor < 0 ? [] : candles.slice(0, cursor + 1)), [candles, cursor])
-  const { series, pending } = useMemo(() => {
-    const out: Series = {}
-    const waiting: Bar[] = []
-    for (const fr of frames) {
-      if (fr === bar) out[fr] = closedChart
-      else {
-        const f = [f0, f1, f2].find((x) => x?.bar === fr)
-        if (f) out[fr] = f.candles
-        if (!f?.caught) waiting.push(fr)
-      }
-    }
-    return { series: out, pending: waiting }
-    // `frames` follows the strategy, which is in the deps by its id
-  }, [strategy, bar, closedChart, f0, f1, f2])
-  const evaluation = useStrategy(strategy, revealed, bar, series, pending)
 
   // Footprint from OKX trade history, per OKX day while the indicator is on; days nobody built wait for consent.
   const footprint = useFootprintHistory(exchange, symbol, bar, state.now, revealed)
@@ -440,7 +401,6 @@ function ReplaySession({
               symbol={symbol}
               barLabel={bar}
               higher={higher}
-              strategy={evaluation}
               footprint={footprint.data}
               candles={revealed}
               position={p}
@@ -503,7 +463,6 @@ function ReplaySession({
           <IntervalBar value={bar} onChange={onBar} className="md:hidden" />
           {/* the top bar has no room left on a phone; the menu joins the interval controls here */}
           <IndicatorMenu barMs={BAR_MS[bar]} className="md:hidden" />
-          <StrategyMenu value={strategy} onChange={onStrategy} className="md:hidden" />
           <div className="flex min-w-0 flex-col leading-tight">
             <span className="num text-sm">
               {current ? fmtWhen(current.time) : '–'}

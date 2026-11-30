@@ -7,6 +7,8 @@
 
 /* Light: warm paper, ink type. */
 :root {
+  /* lightness of a hue tint (news sources, coins): dark enough for text on a light page */
+  --hue-l: 0.46;
   --background: oklch(0.975 0.002 95);
   --foreground: oklch(0.16 0 0);
   --card: oklch(0.99 0.002 95);
@@ -48,6 +50,7 @@
 
 /* Dark: graphite ground, off-white type. Default theme — the pit-wall debrief reads best under low ambient light. */
 .dark {
+  --hue-l: 0.8;
   --background: oklch(0.175 0.003 255);
   --foreground: oklch(0.97 0.003 95);
   --card: oklch(0.21 0.004 255);
@@ -117,14 +120,14 @@
   --color-session-london: var(--session-london);
   --color-session-ny: var(--session-ny);
 
-  /* Soft-radius cards replace the old hard square; the pit-wall world is comfortable, not brutal. */
-  --radius: 0.75rem;
-  --radius-xs: calc(var(--radius) - 8px);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  /* Tight radius: cards and controls read as panels, not pills. Every rounded-* utility derives from --radius. */
+  --radius: 0.375rem;
+  --radius-xs: 0.125rem;
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: calc(var(--radius) - 1px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) + 4px);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -142,8 +145,8 @@
   html {
     color-scheme: light;
     scrollbar-color: var(--input) transparent;
-    /* Comfortable reading size: every rem-based step (labels, figures, body) grows with it. */
-    font-size: 106.25%;
+    /* Compact size: every rem-based step (labels, figures, body) follows it. */
+    font-size: 93.75%;
   }
   html.dark {
     color-scheme: dark;
@@ -184,7 +187,7 @@
 
 @utility label {
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: 11.5px;
   line-height: 1.3;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -243,7 +246,7 @@
   }
 }
 
-/* Workspace grid (react-grid-layout): no shadows, soft-radius widgets, ink placeholder to match. */
+/* Workspace grid (react-grid-layout): no shadows, tight-radius widgets, ink placeholder to match. */
 .crypz-grid {
   position: relative;
   transition: height 200ms ease;
@@ -306,4 +309,17 @@
 }
 .crypz-grid .react-grid-item:hover > .react-resizable-handle-se {
   opacity: 1;
+}
+
+/* A tint from one hue, set as --h on the element: coloured text on a faint wash of the same colour. Used where hue only
+   tells things apart (a news source, a coin), never where it would read as profit or loss. */
+@utility hue-tint {
+  color: oklch(var(--hue-l) 0.15 var(--h));
+  background-color: oklch(var(--hue-l) 0.15 var(--h) / 0.14);
+}
+@utility hue-solid {
+  background-color: oklch(var(--hue-l) 0.15 var(--h));
+}
+@utility hue-text {
+  color: oklch(var(--hue-l) 0.15 var(--h));
 }

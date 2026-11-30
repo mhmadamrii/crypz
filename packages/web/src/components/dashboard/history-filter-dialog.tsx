@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -84,7 +85,7 @@ export function HistoryFilterDialog({ positions, value, onApply, activeCount }: 
         <Button variant="outline" size="sm">
           <SlidersHorizontal /> Filter
           {activeCount > 0 && (
-            <span className="grid size-5 place-items-center bg-foreground num text-[11px] text-background">
+            <span className="grid size-5 place-items-center rounded-full bg-foreground num text-[11px] text-background">
               {activeCount}
             </span>
           )}
@@ -98,128 +99,131 @@ export function HistoryFilterDialog({ positions, value, onApply, activeCount }: 
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-7 overflow-y-auto px-6 py-6">
-          <Field label="Assets" hint={draft.assets.length ? `${draft.assets.length} selected` : 'All'}>
-            <div className="flex flex-wrap gap-1.5">
-              {assets.map(([a, n]) => (
-                <Chip key={a} on={draft.assets.includes(a)} onClick={() => set({ assets: toggle(draft.assets, a) })}>
-                  {a} <span className="opacity-60">{n}</span>
-                </Chip>
-              ))}
-            </div>
-          </Field>
-
-          <div className="grid gap-7 sm:grid-cols-2">
-            <Field label="Side">
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                value={draft.side}
-                onValueChange={(v) => v && set({ side: v as PositionFilter['side'] })}
-              >
-                {(['all', 'long', 'short'] as const).map((s) => (
-                  <ToggleGroupItem key={s} value={s} className={cn('flex-1 capitalize', ON)}>
-                    {s}
-                  </ToggleGroupItem>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="flex flex-col gap-7 px-6 py-6">
+            <Field label="Assets" hint={draft.assets.length ? `${draft.assets.length} selected` : 'All'}>
+              <div className="flex flex-wrap gap-1.5">
+                {assets.map(([a, n]) => (
+                  <Chip key={a} on={draft.assets.includes(a)} onClick={() => set({ assets: toggle(draft.assets, a) })}>
+                    {a} <span className="opacity-60">{n}</span>
+                  </Chip>
                 ))}
-              </ToggleGroup>
+              </div>
             </Field>
-            <Field label="Result">
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                value={draft.result}
-                onValueChange={(v) => v && set({ result: v as PositionFilter['result'] })}
-              >
-                <ToggleGroupItem value="all" className={cn('flex-1', ON)}>
-                  All
-                </ToggleGroupItem>
-                <ToggleGroupItem value="win" className={cn('flex-1', ON)}>
-                  Winners
-                </ToggleGroupItem>
-                <ToggleGroupItem value="loss" className={cn('flex-1', ON)}>
-                  Losers
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </Field>
-          </div>
 
-          <Field label="Leverage" hint={draft.leverage.length ? undefined : 'All'}>
-            <div className="flex flex-wrap gap-1.5">
-              {leverages.map((l) => (
-                <Chip
-                  key={l}
-                  on={draft.leverage.includes(l)}
-                  onClick={() => set({ leverage: toggle(draft.leverage, l) })}
+            <div className="grid gap-7 sm:grid-cols-2">
+              <Field label="Side">
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  value={draft.side}
+                  onValueChange={(v) => v && set({ side: v as PositionFilter['side'] })}
                 >
-                  {l}x
-                </Chip>
-              ))}
+                  {(['all', 'long', 'short'] as const).map((s) => (
+                    <ToggleGroupItem key={s} value={s} className={cn('flex-1 capitalize', ON)}>
+                      {s}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </Field>
+              <Field label="Result">
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  value={draft.result}
+                  onValueChange={(v) => v && set({ result: v as PositionFilter['result'] })}
+                >
+                  <ToggleGroupItem value="all" className={cn('flex-1', ON)}>
+                    All
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="win" className={cn('flex-1', ON)}>
+                    Winners
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="loss" className={cn('flex-1', ON)}>
+                    Losers
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </Field>
             </div>
-          </Field>
 
-          <div className="grid gap-7 sm:grid-cols-2">
-            <Field label="Closed between">
-              <div className="grid grid-cols-2 gap-2">
-                <DatePicker
-                  id="f-from"
-                  aria-label="Closed from"
-                  placeholder="From"
-                  value={draft.from}
-                  max={draft.to || undefined}
-                  onChange={(from) => set({ from })}
-                  clearable
-                />
-                <DatePicker
-                  id="f-to"
-                  aria-label="Closed to"
-                  placeholder="To"
-                  value={draft.to}
-                  min={draft.from || undefined}
-                  onChange={(to) => set({ to })}
-                  clearable
-                />
+            <Field label="Leverage" hint={draft.leverage.length ? undefined : 'All'}>
+              <div className="flex flex-wrap gap-1.5">
+                {leverages.map((l) => (
+                  <Chip
+                    key={l}
+                    on={draft.leverage.includes(l)}
+                    onClick={() => set({ leverage: toggle(draft.leverage, l) })}
+                  >
+                    {l}x
+                  </Chip>
+                ))}
               </div>
             </Field>
-            <Field label="Realized PnL" hint="USDT">
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  inputMode="decimal"
-                  placeholder="Min"
-                  aria-label="Minimum realized PnL"
-                  className="num"
-                  value={draft.minPnl}
-                  onChange={(e) => set({ minPnl: e.target.value })}
-                />
-                <Input
-                  inputMode="decimal"
-                  placeholder="Max"
-                  aria-label="Maximum realized PnL"
-                  className="num"
-                  value={draft.maxPnl}
-                  onChange={(e) => set({ maxPnl: e.target.value })}
-                />
-              </div>
+
+            {/* the two fields stack; each one's from and to (min and max) share a row */}
+            <div className="flex flex-col gap-7">
+              <Field label="Closed between">
+                <div className="flex flex-row gap-2 [&>*]:min-w-0 [&>*]:flex-1">
+                  <DatePicker
+                    id="f-from"
+                    aria-label="Closed from"
+                    placeholder="From"
+                    value={draft.from}
+                    max={draft.to || undefined}
+                    onChange={(from) => set({ from })}
+                    clearable
+                  />
+                  <DatePicker
+                    id="f-to"
+                    aria-label="Closed to"
+                    placeholder="To"
+                    value={draft.to}
+                    min={draft.from || undefined}
+                    onChange={(to) => set({ to })}
+                    clearable
+                  />
+                </div>
+              </Field>
+              <Field label="Realized PnL" hint="USDT">
+                <div className="flex flex-row gap-2 [&>*]:min-w-0 [&>*]:flex-1">
+                  <Input
+                    inputMode="decimal"
+                    placeholder="Min"
+                    aria-label="Minimum realized PnL"
+                    className="num"
+                    value={draft.minPnl}
+                    onChange={(e) => set({ minPnl: e.target.value })}
+                  />
+                  <Input
+                    inputMode="decimal"
+                    placeholder="Max"
+                    aria-label="Maximum realized PnL"
+                    className="num"
+                    value={draft.maxPnl}
+                    onChange={(e) => set({ maxPnl: e.target.value })}
+                  />
+                </div>
+              </Field>
+            </div>
+
+            <Field label="Sort">
+              <Select value={draft.sort} onValueChange={(v) => set({ sort: v as SortKey })}>
+                <SelectTrigger className="w-full sm:w-64" aria-label="Sort order">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {SORT_LABELS[k]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </Field>
           </div>
-
-          <Field label="Sort">
-            <Select value={draft.sort} onValueChange={(v) => set({ sort: v as SortKey })}>
-              <SelectTrigger className="w-full sm:w-64" aria-label="Sort order">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {SORT_LABELS[k]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
+        </ScrollArea>
 
         <DialogFooter className="flex-row items-center justify-between border-t border-border px-6 py-4">
           <Button variant="ghost" size="sm" onClick={() => setDraft(EMPTY_FILTER)}>

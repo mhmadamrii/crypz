@@ -1,4 +1,5 @@
 import type { AccountSnapshot, Stats } from '@crypz/exchanges'
+import { Card, CardContent, CardFooter, CardHeader } from './card'
 import { RollingNumber } from '@/components/rolling-number'
 import { cn } from '@/lib/utils'
 import { fmtNum, fmtPct, fmtSigned, tone } from '@/lib/format'
@@ -23,7 +24,7 @@ function Cell({
   className?: string
 }) {
   return (
-    <div className={cn('relative flex flex-col gap-2 overflow-hidden rounded-xl bg-card p-5', className)}>
+    <Card className={cn('relative', className)}>
       {flag && (
         <span
           aria-hidden
@@ -33,10 +34,12 @@ function Cell({
           )}
         />
       )}
-      <span className="label">{label}</span>
-      <div className="text-[28px] leading-none font-medium tracking-tight">{children}</div>
-      {foot && <div className="mt-auto text-[13px] text-muted-foreground">{foot}</div>}
-    </div>
+      <CardHeader small title={label} />
+      <CardContent className="flex items-center py-5">
+        <div className="text-[26px] leading-none font-medium tracking-tight">{children}</div>
+      </CardContent>
+      <CardFooter className="num">{foot ?? '\u00a0'}</CardFooter>
+    </Card>
   )
 }
 
@@ -51,7 +54,7 @@ export function StatStrip({ accounts, stats }: { accounts: AccountSnapshot[]; st
   const costFlag = stats.gross !== 0 && Math.abs(stats.fees + stats.funding) > Math.abs(stats.gross) * COSTLY_FEE_SHARE
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1.6fr_repeat(4,1fr)]">
+    <div className="grid grid-cols-2 gap-6 lg:grid-cols-[1.6fr_repeat(4,1fr)]">
       <Cell
         label="Equity · USDT"
         className="col-span-2 lg:col-span-1"

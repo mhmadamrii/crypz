@@ -22,7 +22,7 @@ export function PageHeader({
         <SidebarTrigger className="-ml-1.5" />
         <Separator orientation="vertical" className="data-[orientation=vertical]:h-5" />
         <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
-        {source && <span className="hidden border border-border px-1.5 py-0.5 label sm:inline">{source}</span>}
+        {source && <span className="hidden rounded-md border border-border px-2 py-0.5 label sm:inline">{source}</span>}
         {lead}
         <div className="ml-auto flex items-center gap-2 sm:gap-4">
           {children}

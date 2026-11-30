@@ -4,6 +4,7 @@ import { MARKET_EXCHANGE_NAME } from '@/lib/market'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { authClient } from '@/lib/auth-client'
+import { clearPortfolioCache } from '@/lib/portfolio-cache'
 import { cn } from '@/lib/utils'
 import { PixelLogo } from '@/components/brand/pixel-logo'
 
@@ -11,7 +12,6 @@ import {
   CandlestickChart,
   ChartColumn,
   ChevronsUpDown,
-  ListChecks,
   KeyRound,
   LayoutGrid,
   LogOut,
@@ -53,7 +53,7 @@ import {
 type MarketItem = {
   label: string
   icon: LucideIcon
-  to: '/workspace' | '/intelligence' | '/trade' | '/trade/replay' | '/strategies' | '/news'
+  to: '/workspace' | '/intelligence' | '/trade' | '/trade/replay' | '/news'
 }
 type AccountItem = { label: string; icon: LucideIcon; to: '/$exchange/overview' | '/$exchange/positions' }
 type SoonItem = { label: string; icon: LucideIcon; soon: true }
@@ -64,7 +64,6 @@ const MARKET: (MarketItem | SoonItem)[] = [
   { label: 'Intelligence', icon: Radar, to: '/intelligence' },
   { label: 'Trade', icon: CandlestickChart, to: '/trade' },
   { label: 'Replay', icon: Rewind, to: '/trade/replay' },
-  { label: 'Strategies', icon: ListChecks, to: '/strategies' },
   { label: 'News', icon: Newspaper, to: '/news' },
 ]
 const ACCOUNT: (AccountItem | SoonItem)[] = [
@@ -91,17 +90,20 @@ function ActiveDot() {
   return (
     <i
       aria-hidden
-      className="absolute top-1/2 right-2 size-1.5 -translate-y-1/2 bg-foreground group-data-[collapsible=icon]:hidden"
+      className="absolute top-1/2 right-2 size-1.5 -translate-y-1/2 rounded-full bg-foreground group-data-[collapsible=icon]:hidden"
     />
   )
 }
 
-function StatusSquare({ on }: { on: boolean }) {
+function StatusDot({ on }: { on: boolean }) {
+  if (!on)
+    return <i aria-hidden className="size-2 shrink-0 rounded-full shadow-[inset_0_0_0_1px_var(--muted-foreground)]" />
+  // live: green, with a slow ring going out from it (still when the reader prefers less motion)
   return (
-    <i
-      aria-hidden
-      className={cn('size-2 shrink-0', on ? 'bg-foreground' : 'shadow-[inset_0_0_0_1px_var(--muted-foreground)]')}
-    />
+    <span aria-hidden className="relative grid size-2 shrink-0 place-items-center">
+      <i className="absolute inline-flex size-full rounded-full bg-up/60 motion-safe:animate-ping" />
+      <i className="relative size-2 rounded-full bg-up" />
+    </span>
   )
 }
 
@@ -124,7 +126,9 @@ export function AppSidebar({
   const navigate = useNavigate()
   const signOut = async () => {
     await authClient.signOut()
+    // the cached session and the kept portfolio belong to the person who just left
     queryClient.clear()
+    clearPortfolioCache()
     navigate({ to: '/' })
   }
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -142,8 +146,8 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="lg" tooltip="crypz home">
               <Link to="/">
-                <span className="grid size-8 shrink-0 place-items-center">
-                  <PixelLogo className="size-5" />
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-foreground text-background">
+                  <PixelLogo className="size-4" />
                 </span>
                 <span className="text-base font-semibold tracking-[-0.03em]">crypz</span>
               </Link>
@@ -238,10 +242,12 @@ export function AppSidebar({
                   >
                     <Link to={accountPage} params={{ exchange: e.id }}>
                       <span className="grid size-4 place-items-center">
-                        <StatusSquare on={e.configured} />
+                        <StatusDot on={e.configured} />
                       </span>
                       <span className="group-data-[collapsible=icon]:hidden">{e.name}</span>
-                      <span className="ml-auto label group-data-[collapsible=icon]:hidden">
+                      <span
+                        className={cn('ml-auto label group-data-[collapsible=icon]:hidden', e.configured && 'text-up')}
+                      >
                         {e.configured ? 'Live' : 'Off'}
                       </span>
                     </Link>
@@ -259,7 +265,7 @@ export function AppSidebar({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton size="lg" tooltip="Account">
-                  <span className="grid size-8 shrink-0 place-items-center bg-foreground num text-xs font-medium text-background">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-foreground num text-xs font-medium text-background">
                     {initials(user.name)}
                   </span>
                   <span className="flex min-w-0 flex-col text-left leading-tight">

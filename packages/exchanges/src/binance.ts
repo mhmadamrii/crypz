@@ -12,6 +12,9 @@ export const binance: ExchangeAdapter = {
   fetchClosedPositions: async () => {
     throw new Error('Binance adapter not implemented yet')
   },
+  fetchOpenPositions: async () => {
+    throw new Error('Binance adapter not implemented yet')
+  },
   fetchAccount: async () => {
     throw new Error('Binance adapter not implemented yet')
   },

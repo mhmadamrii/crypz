@@ -10,6 +10,7 @@ import {
   type OpenInterest,
   type Credentials,
   type ExchangeAdapter,
+  type OpenPosition,
   type Position,
 } from './types'
 
@@ -51,6 +52,24 @@ type OkxPositionHistory = {
   pnlRatio: string
   cTime: string
   uTime: string
+  posId: string
+}
+
+type OkxOpenPosition = {
+  instId: string
+  mgnMode: string
+  posSide: string
+  /** Contracts; signed when the account is in net mode. */
+  pos: string
+  avgPx: string
+  markPx: string
+  lever: string
+  liqPx: string
+  margin: string
+  imr: string
+  upl: string
+  uplRatio: string
+  cTime: string
   posId: string
 }
 
@@ -126,6 +145,30 @@ function toPosition(r: OkxPositionHistory): Position {
   }
 }
 
+function toOpenPosition(r: OkxOpenPosition): OpenPosition {
+  const size = num(r.pos)
+  // long/short mode names the side; net mode signs the size
+  const side = r.posSide === 'short' || (r.posSide === 'net' && size < 0) ? 'short' : 'long'
+  return {
+    id: `okx:${r.posId}`,
+    exchange: 'okx',
+    symbol: r.instId,
+    base: r.instId.split('-')[0],
+    side,
+    leverage: num(r.lever),
+    marginMode: r.mgnMode,
+    size: Math.abs(size),
+    entryPrice: num(r.avgPx),
+    markPrice: num(r.markPx),
+    liqPrice: r.liqPx ? num(r.liqPx) : null,
+    margin: num(r.margin) || num(r.imr),
+    unrealizedPnl: num(r.upl),
+    pnlRatio: num(r.uplRatio),
+    openedAt: num(r.cTime),
+    tradeUrl: tradeUrl(r.instId),
+  }
+}
+
 export const okx: ExchangeAdapter = {
   id: 'okx',
   name: 'OKX',
@@ -147,19 +190,27 @@ export const okx: ExchangeAdapter = {
   },
 
   // OKX returns max 100 rows per page and only ~3 months. Paginate backwards via `after` (uTime).
-  async fetchClosedPositions(c) {
-    const all: OkxPositionHistory[] = []
+  async fetchClosedPositions(c, known) {
+    const all: Position[] = []
     let after: string | undefined
     for (let i = 0; i < 10; i++) {
       const page = await okxGet<OkxPositionHistory[]>(c, '/api/v5/account/positions-history', {
         limit: '100',
         ...(after ? { after } : {}),
       })
-      all.push(...page)
-      if (page.length < 100) break
+      const rows = page.map(toPosition)
+      all.push(...rows)
+      // newest first: a page holding something already known means everything older is known too
+      if (page.length < 100 || (known && rows.some((p) => known.has(p.id)))) break
       after = page[page.length - 1].uTime
     }
-    return all.map(toPosition)
+    return all
+  },
+
+  // what is open right now; OKX returns every instrument type unless asked, and empty rows for closed ones
+  async fetchOpenPositions(c) {
+    const rows = await okxGet<OkxOpenPosition[]>(c, '/api/v5/account/positions')
+    return rows.filter((r) => num(r.pos) !== 0).map(toOpenPosition)
   },
 
   async fetchAccount(c) {

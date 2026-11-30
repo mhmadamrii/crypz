@@ -22,6 +22,29 @@ export type Position = {
   tradeUrl: string
 }
 
+/** A position that is open now, normalized across exchanges. Money values are in the settle currency (USDT). */
+export type OpenPosition = {
+  id: string
+  exchange: ExchangeId
+  symbol: string
+  base: string
+  side: 'long' | 'short'
+  leverage: number
+  marginMode: string
+  /** Contracts, as for closed positions. */
+  size: number
+  entryPrice: number
+  markPrice: number
+  /** Null when the exchange gives none (cross margin with no risk of it, or a hedged account). */
+  liqPrice: number | null
+  margin: number
+  unrealizedPnl: number
+  /** Return on margin, as a fraction. */
+  pnlRatio: number
+  openedAt: number // ms
+  tradeUrl: string
+}
+
 export type AccountSnapshot = {
   exchange: ExchangeId
   currency: string
@@ -131,7 +154,12 @@ export interface ExchangeAdapter {
   available: boolean
   needsPassphrase: boolean
   verifyKey(c: Credentials): Promise<KeyCheck>
-  fetchClosedPositions(c: Credentials): Promise<Position[]>
+  /**
+   * Closed positions, newest first. With `known` (ids already held), paging stops at the first page that contains
+   * one, so a refresh costs one request instead of the whole history.
+   */
+  fetchClosedPositions(c: Credentials, known?: ReadonlySet<string>): Promise<Position[]>
+  fetchOpenPositions(c: Credentials): Promise<OpenPosition[]>
   fetchAccount(c: Credentials): Promise<AccountSnapshot>
   /** Public market data, oldest first. `before` (ms) pages back into history. */
   fetchCandles(symbol: string, bar: Bar, before?: number): Promise<Candle[]>
