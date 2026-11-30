@@ -1,0 +1,4 @@
+/* The landing page's own faces, loaded with the public layout only; the signed-in app stays on Geist. */
+@import '@fontsource-variable/big-shoulders-display';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource/young-serif';

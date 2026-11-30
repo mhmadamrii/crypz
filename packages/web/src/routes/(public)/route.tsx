@@ -1,3 +1,4 @@
+import '@/components/landing/fonts.css'
 import { Link, Outlet, createFileRoute } from '@tanstack/react-router'
 import { Wordmark } from '@/components/brand/pixel-logo'
 import { ThemeToggle } from '@/components/theme-toggle'
@@ -19,7 +20,7 @@ function PublicLayout() {
       <header className="sticky top-0 z-20 border-b border-border bg-background">
         <div className="flex h-16 items-center gap-6 px-4 sm:px-8">
           <Link to="/" aria-label="crypz home">
-            <Wordmark className="text-lg" />
+            <Wordmark className="text-xl" />
           </Link>
           <nav aria-label="Tools" className="hidden items-center gap-1 sm:flex">
             <span className="mr-2 label">Tools</span>
@@ -27,7 +28,7 @@ function PublicLayout() {
               <Link
                 key={n.to}
                 to={n.to}
-                className="px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                className="rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
                 activeProps={{ className: 'text-foreground bg-accent' }}
               >
                 {n.label}
@@ -36,7 +37,7 @@ function PublicLayout() {
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />
-            <Button asChild size="sm" variant="outline">
+            <Button asChild size="sm" variant="outline" className="rounded-full px-4">
               {signedIn ? (
                 <Link to="/$exchange/overview" params={{ exchange: 'okx' }}>
                   Open dashboard
@@ -52,7 +53,7 @@ function PublicLayout() {
             <Link
               key={n.to}
               to={n.to}
-              className="px-2.5 py-1 text-sm whitespace-nowrap text-muted-foreground"
+              className="rounded-md px-2.5 py-1 text-sm whitespace-nowrap text-muted-foreground"
               activeProps={{ className: 'text-foreground bg-accent' }}
             >
               {n.label}

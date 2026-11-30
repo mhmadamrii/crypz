@@ -148,9 +148,7 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton asChild size="lg" tooltip="crypz home">
               <Link to="/">
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-foreground text-background">
-                  <PixelLogo className="size-4" />
-                </span>
+                <PixelLogo className="size-8" />
                 <span className="text-base font-semibold tracking-[-0.03em]">crypz</span>
               </Link>
             </SidebarMenuButton>

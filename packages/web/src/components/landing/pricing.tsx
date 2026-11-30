@@ -6,8 +6,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 
 // The landing page's pricing band. Placeholder tiers until pricing is decided: the band says so in its own caption,
-// the same way the illustrations say their candles are synthetic. Three columns on one hairline grid, no cards; the
-// middle tier is the one in full ink.
+// the same way the illustrations say their candles are synthetic. Three rounded tiers side by side; the middle one
+// is the one in full ink.
 
 type Billing = 'monthly' | 'yearly'
 
@@ -51,7 +51,7 @@ const TIERS: Tier[] = [
   {
     name: 'Desk',
     price: 29,
-    pitch: 'Every account in one mosaic.',
+    pitch: 'Every account on one board.',
     features: [
       { text: 'Everything in Journal' },
       { text: 'OKX and Binance together', soon: true },
@@ -68,10 +68,10 @@ export function Pricing() {
   const [billing, setBilling] = useState<Billing>('monthly')
 
   return (
-    <section className="border-t border-border">
-      <div className="flex flex-col items-start justify-between gap-6 px-4 pt-20 pb-10 sm:px-8 md:flex-row md:items-end">
+    <section>
+      <div className="flex flex-col items-start justify-between gap-6 px-4 pt-4 pb-10 sm:px-8 md:flex-row md:items-end">
         <div className="flex flex-col gap-4">
-          <h2 className="text-3xl font-semibold tracking-[-0.03em] text-balance sm:text-4xl">
+          <h2 className="font-display text-4xl leading-[0.98] font-semibold tracking-[-0.035em] text-balance sm:text-5xl">
             Pay for the journal, not the practice.
           </h2>
           <p className="max-w-[52ch] text-pretty text-muted-foreground">
@@ -96,13 +96,13 @@ export function Pricing() {
         </ToggleGroup>
       </div>
 
-      <div className="grid gap-px border-y border-border bg-border lg:grid-cols-3">
+      <div className="grid gap-4 px-4 sm:px-8 lg:grid-cols-3">
         {TIERS.map((t) => (
           <article
             key={t.name}
             className={cn(
-              'flex flex-col gap-8 p-6 sm:p-8',
-              t.featured ? 'bg-foreground text-background' : 'bg-background',
+              'flex flex-col gap-8 rounded-2xl border p-6 sm:p-8',
+              t.featured ? 'border-foreground bg-foreground text-background' : 'border-border bg-card',
             )}
           >
             <header className="flex flex-col gap-3">
@@ -119,7 +119,9 @@ export function Pricing() {
               </span>
             </p>
 
-            <ul className={cn('flex flex-col border-t text-sm', t.featured ? 'border-background/20' : 'border-hairline')}>
+            <ul
+              className={cn('flex flex-col border-t text-sm', t.featured ? 'border-background/20' : 'border-hairline')}
+            >
               {t.features.map((f) => (
                 <li
                   key={f.text}
@@ -131,7 +133,7 @@ export function Pricing() {
                   <i
                     aria-hidden
                     className={cn(
-                      'size-2 shrink-0',
+                      'size-2 shrink-0 rounded-full',
                       f.soon
                         ? t.featured
                           ? 'shadow-[inset_0_0_0_1px_var(--background)]'
@@ -160,7 +162,7 @@ export function Pricing() {
           </article>
         ))}
       </div>
-      <p className="px-4 py-3 label sm:px-8">Placeholder pricing · not final</p>
+      <p className="px-4 py-4 label sm:px-8">Placeholder pricing · not final</p>
     </section>
   )
 }

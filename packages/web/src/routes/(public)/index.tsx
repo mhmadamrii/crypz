@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { ArrowRight, Rewind } from 'lucide-react'
 import { computeStats, deriveInsights } from '@crypz/exchanges'
-import { CellStrip } from '@/components/dashboard/cell-strip'
-import { EdgeBars } from '@/components/dashboard/edge-bars'
-import { Mosaic, MosaicLegend } from '@/components/dashboard/mosaic'
+import { Card, CardContent, CardFooter, CardHeader } from '@/components/dashboard/card'
+import { EdgeBoard } from '@/components/landing/edge-board'
+import { FlapLine } from '@/components/landing/flap'
 import { Pricing } from '@/components/landing/pricing'
+import { Features } from '@/components/landing/feature-demos'
+import { Compare, Faq, HowItWorks, Story, Tape, Voices } from '@/components/landing/sections'
 import { ReplayBand } from '@/components/landing/replay-band'
 import { Button } from '@/components/ui/button'
 import { useSignedIn } from '@/lib/auth-client'
@@ -16,7 +18,7 @@ import { cn } from '@/lib/utils'
 export const Route = createFileRoute('/(public)/')({
   head: () => ({
     ...seo({
-      title: 'crypz · Trading journal and bar-by-bar replay for crypto traders',
+      title: 'crypz · See where your money went. Trading journal and bar-by-bar replay for crypto traders',
       description:
         'Turn your OKX position history into an honest edge report: win rate, fees, funding, best and worst coins, hours and leverage. Then practise on real candles with bar-by-bar replay and drawing tools.',
       path: '/',
@@ -50,18 +52,20 @@ const ROADMAP: { name: string; what: string; state: 'Live' | 'Next' | 'Planned' 
   { name: 'AI insights', what: 'Ask questions about your own trades', state: 'Planned' },
 ]
 
-/** Status as the mosaic speaks it: filled = live, hollow = next, faint = planned. */
-function StateSquare({ state }: { state: (typeof ROADMAP)[number]['state'] }) {
+/** A status as a pill: green and pulsing while live, outlined while next, faint while planned. */
+function StatePill({ state }: { state: (typeof ROADMAP)[number]['state'] }) {
   return (
-    <i
-      aria-hidden
+    <span
       className={cn(
-        'inline-block size-3 shrink-0',
-        state === 'Live' && 'bg-foreground',
-        state === 'Next' && 'shadow-[inset_0_0_0_1px_var(--foreground)]',
-        state === 'Planned' && 'bg-muted-foreground/25',
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
+        state === 'Live' && 'bg-up/15 text-up',
+        state === 'Next' && 'text-foreground shadow-[inset_0_0_0_1px_var(--border)]',
+        state === 'Planned' && 'bg-accent text-muted-foreground',
       )}
-    />
+    >
+      {state === 'Live' && <i aria-hidden className="size-1.5 rounded-full bg-up motion-safe:animate-pulse" />}
+      {state}
+    </span>
   )
 }
 
@@ -70,7 +74,7 @@ function Ctas({ className }: { className?: string }) {
   const signedIn = useSignedIn()
   return (
     <div className={cn('flex flex-wrap gap-3', className)}>
-      <Button asChild size="lg">
+      <Button asChild size="lg" className="rounded-full px-6">
         {signedIn ? (
           <Link to="/$exchange/overview" params={{ exchange: 'okx' }}>
             Open dashboard <ArrowRight />
@@ -81,7 +85,7 @@ function Ctas({ className }: { className?: string }) {
           </Link>
         )}
       </Button>
-      <Button asChild size="lg" variant="outline">
+      <Button asChild size="lg" variant="outline" className="rounded-full px-6">
         <Link to="/trade/replay">
           <Rewind /> Try Replay
         </Link>
@@ -90,116 +94,134 @@ function Ctas({ className }: { className?: string }) {
   )
 }
 
+const TAG: Record<string, string> = {
+  edge: 'bg-up/15 text-up',
+  leak: 'bg-down/15 text-down',
+}
+
 function Landing() {
   const positions = useMemo(() => samplePositions(), [])
   const stats = useMemo(() => computeStats(positions), [positions])
-  const insights = useMemo(() => deriveInsights(stats).slice(0, 3), [stats])
-  const [focus, setFocus] = useState<string | null>(null)
+  const insights = useMemo(() => deriveInsights(stats).slice(0, 4), [stats])
 
   return (
     <div>
       <main>
-        <section className="grid items-center gap-12 px-4 pt-10 pb-16 sm:px-8 lg:min-h-[min(78dvh,860px)] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-16">
-          <div className="flex flex-col gap-7">
-            <h1 className="text-5xl leading-[0.92] font-semibold tracking-[-0.04em] text-balance sm:text-7xl 2xl:text-8xl">
-              Every trade you closed. One square each.
+        <section className="glow px-4 pt-12 pb-14 sm:px-8 lg:pt-20 lg:pb-20">
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] lg:items-end lg:gap-16">
+            <h1 className="font-signage text-7xl leading-[0.84] font-bold tracking-[-0.01em] text-balance uppercase sm:text-9xl 2xl:text-[11rem]">
+              Where did your money go?
             </h1>
-            <p className="max-w-[44ch] text-lg text-pretty text-muted-foreground">
-              crypz pulls your position history straight from the exchange and shows where your edge is, and where the
-              money leaks. No spreadsheets, no manual journal.
-            </p>
-            <Ctas />
+            <div className="flex flex-col gap-6">
+              <p className="max-w-[44ch] text-lg text-pretty text-muted-foreground">
+                crypz reads your position history straight from the exchange and puts it on one board: the coins that
+                pay, the hours that leak, the leverage that burns. No spreadsheets, no manual journal.
+              </p>
+              <Ctas />
+            </div>
           </div>
 
-          <figure className="flex flex-col gap-4 border border-border p-4 sm:p-6">
-            <div className="flex items-center justify-between">
-              <MosaicLegend />
-              <span className="label">Sample data</span>
-            </div>
-            <Mosaic positions={positions} focus={focus} onFocus={setFocus} />
-          </figure>
+          <EdgeBoard stats={stats} trades={positions.length} className="mt-12 lg:mt-16" />
         </section>
+
+        <Tape />
 
         <ReplayBand />
 
-        <section className="border-y border-border">
-          <div className="grid gap-px bg-border lg:grid-cols-3 [&>*]:bg-background">
-            <div className="flex flex-col gap-5 p-6 sm:p-8">
-              <p className="text-sm text-muted-foreground">
-                Net result, win rate and count per coin. Pick one and it lights up across the whole dashboard.
-              </p>
-              <EdgeBars title="Edge by asset" buckets={stats.byInstrument} focus={focus} onFocus={setFocus} limit={6} />
-            </div>
-            <div className="flex flex-col gap-5 p-6 sm:p-8">
-              <h2 className="text-xl font-medium tracking-tight">When you trade well</h2>
-              <p className="text-sm text-muted-foreground">
-                Hour of day and weekday, leverage, hold time, long against short.
-              </p>
-              <CellStrip buckets={stats.byHour} tick={(_, i) => (i % 6 === 0 ? String(i).padStart(2, '0') : '')} />
-              <CellStrip buckets={stats.byWeekday} className="max-w-xs" />
-            </div>
-            <div className="flex flex-col gap-5 p-6 sm:p-8">
-              <h2 className="text-xl font-medium tracking-tight">Plain-language readouts</h2>
-              <p className="text-sm text-muted-foreground">
-                Leaks and edges written out, so you know what to change next session.
-              </p>
-              <ol className="flex flex-col">
+        <HowItWorks />
+
+        <Features />
+
+        <section className="grid gap-10 px-4 py-20 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16 lg:py-28">
+          <div className="flex flex-col gap-5 lg:sticky lg:top-28 lg:self-start">
+            <h2 className="font-display text-4xl leading-[0.98] font-semibold tracking-[-0.035em] text-balance sm:text-5xl">
+              Plain verdicts, not another chart.
+            </h2>
+            <p className="max-w-[40ch] text-pretty text-muted-foreground">
+              Leaks and edges written out in a sentence, so you know what to change next session instead of staring at a
+              dashboard.
+            </p>
+          </div>
+          <Card>
+            <CardHeader
+              title="Readouts"
+              aside={<span className="rounded-full bg-accent px-2 py-0.5 label">Sample</span>}
+            />
+            <CardContent className="p-0">
+              <ol>
                 {insights.map((i, n) => (
-                  <li key={n} className="flex gap-3 border-b border-hairline py-3 text-sm">
-                    <i
+                  <li
+                    key={n}
+                    className="flex items-start gap-4 border-b border-hairline px-4 py-4 last:border-b-0 sm:px-5"
+                  >
+                    <span
                       className={cn(
-                        'mt-1.5 size-2 shrink-0',
-                        i.tone === 'edge'
-                          ? 'bg-foreground'
-                          : i.tone === 'leak'
-                            ? 'shadow-[inset_0_0_0_1px_var(--foreground)]'
-                            : 'bg-muted-foreground/40',
+                        'mt-0.5 w-12 shrink-0 rounded-md py-0.5 text-center num text-[11px] font-medium uppercase',
+                        TAG[i.tone] ?? 'bg-accent text-muted-foreground',
                       )}
-                    />
-                    {i.text}
+                    >
+                      {i.tone === 'edge' ? 'Edge' : i.tone === 'leak' ? 'Leak' : 'Note'}
+                    </span>
+                    <span className="text-pretty">{i.text}</span>
                   </li>
                 ))}
               </ol>
-            </div>
-          </div>
-          <p className="px-4 py-3 label sm:px-8">All figures on this page are synthetic sample data</p>
+            </CardContent>
+            <CardFooter>
+              <span>All figures on this page are synthetic sample data.</span>
+            </CardFooter>
+          </Card>
         </section>
 
-        <section className="grid gap-10 px-4 py-24 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <h2 className="text-3xl font-semibold tracking-[-0.03em] text-balance sm:text-4xl">
+        <Story />
+
+        <Compare />
+
+        <Voices />
+
+        <section className="grid gap-10 px-4 pb-20 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16 lg:pb-28">
+          <h2 className="font-display text-4xl leading-[0.98] font-semibold tracking-[-0.035em] text-balance sm:text-5xl">
             The exchange is the source of truth.
           </h2>
-          <ul className="border-t border-border text-sm">
-            {ROADMAP.map((r) => (
-              <li
-                key={r.name}
-                className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-border py-4 sm:grid-cols-[auto_9rem_minmax(0,1fr)_auto]"
-              >
-                <StateSquare state={r.state} />
-                <span className="font-medium">{r.name}</span>
-                <span className="col-start-2 row-start-2 text-muted-foreground sm:col-start-3 sm:row-start-1">
-                  {r.what}
-                </span>
-                <span
-                  className={cn(
-                    'col-start-3 row-start-1 label sm:col-start-4',
-                    r.state === 'Live' && 'text-foreground',
-                  )}
-                >
-                  {r.state}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Card>
+            <CardHeader title="What works today" />
+            <CardContent className="p-0">
+              <ul className="text-sm">
+                {ROADMAP.map((r) => (
+                  <li
+                    key={r.name}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-hairline px-4 py-4 last:border-b-0 sm:grid-cols-[9rem_minmax(0,1fr)_auto] sm:px-5"
+                  >
+                    <span className="font-medium">{r.name}</span>
+                    <span className="col-start-1 row-start-2 text-muted-foreground sm:col-start-2 sm:row-start-1">
+                      {r.what}
+                    </span>
+                    <span className="col-start-2 row-start-1 sm:col-start-3">
+                      <StatePill state={r.state} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+            <CardFooter>
+              <span>Your API keys stay on the server and never reach the browser.</span>
+            </CardFooter>
+          </Card>
         </section>
 
         <Pricing />
 
-        <section className="border-t border-border">
-          <div className="flex flex-col items-start justify-between gap-8 px-4 py-20 sm:px-8 md:flex-row md:items-end">
-            <h2 className="text-5xl leading-[0.95] font-semibold tracking-[-0.04em] sm:text-7xl">
-              Read your own mosaic.
-            </h2>
+        <Faq />
+
+        <section className="px-4 py-24 sm:px-8 lg:py-32">
+          <div className="glow flex flex-col items-start gap-10 rounded-3xl border border-border bg-card p-6 sm:p-12 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <h2 className="sr-only">Read your own board.</h2>
+              <FlapLine
+                lines={['READ YOUR', 'OWN BOARD']}
+                className="text-[26px] sm:text-[44px] lg:text-[64px] xl:text-[76px]"
+              />
+            </div>
             <Ctas />
           </div>
         </section>

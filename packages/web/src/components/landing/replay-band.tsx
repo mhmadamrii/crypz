@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -19,8 +20,9 @@ type ArtProps = {
   w: number
   h: number
   count: number
-  /** Index of the last revealed candle (the replay cursor). */
-  cursor: number
+  /** Index of the last candle revealed at rest, and the fewest the chart ever shows: -1 is none, a chart that is all
+   * hidden until you reach for it. */
+  from: number
   /** Candle the long position was opened on. */
   entry: number
   font: number
@@ -33,8 +35,12 @@ type ArtProps = {
   className?: string
 }
 
-function CandleArt({ w, h, count, cursor, entry, font, hidden, swing, seed, className }: ArtProps) {
-  const all = series(count, seed, arc, 84_400, 1.7)
+function CandleArt({ w, h, count, from, entry, font, hidden, swing, seed, className }: ArtProps) {
+  const all = useMemo(() => series(count, seed, arc, 84_400, 1.7), [count, seed])
+  // the replay cursor: the last revealed candle (-1 while none is). The whole market is already in here, hidden:
+  // moving across the chart (or the arrow keys) reveals it from the first bar to the last, and moving back hides it
+  // again. The scale and the position are worked out from the whole run, so nothing jumps as bars appear.
+  const [cursor, setCursor] = useState(from)
   const shown = all.slice(0, cursor + 1)
   const structure = marketStructure(
     shown.map((k, i) => ({ time: i, open: k.o, high: k.h, low: k.l, close: k.c })),
@@ -46,33 +52,52 @@ function CandleArt({ w, h, count, cursor, entry, font, hidden, swing, seed, clas
   const top = font * 2.4
   const bottom = h - font * 2.6
 
-  const e = shown[entry].c
-  const stop = Math.min(...shown.slice(entry - 6, entry + 1).map((k) => k.l)) - 120
+  const e = all[entry].c
+  const stop = Math.min(...all.slice(entry - 6, entry + 1).map((k) => k.l)) - 120
   const risk = e - stop
-  const peak = Math.max(...shown.slice(entry).map((k) => k.h))
-  // the long is still open at the cursor, so the target sits above anything printed since entry
+  const peak = Math.max(...all.slice(entry).map((k) => k.h))
   const target = Math.max(e + risk * 2.6, peak + risk * 0.7)
-  const lo = Math.min(stop, ...shown.map((k) => k.l))
-  const hi = Math.max(target, ...shown.map((k) => k.h))
+  const lo = Math.min(stop, ...all.map((k) => k.l))
+  const hi = Math.max(target, ...all.map((k) => k.h))
   const y = (v: number) => top + ((hi - v) / (hi - lo)) * (bottom - top)
   const x = (i: number) => i * step + step / 2
-  const cx = x(cursor) + step / 2
-  const last = shown[cursor].c
-  const r = risk > 0 ? (last - e) / risk : 0
+  // the edge of what is revealed: the chart's left edge while nothing is
+  const cx = cursor < 0 ? 0 : x(cursor) + step / 2
+  const opened = cursor >= entry
+  const last = cursor >= 0 ? shown[cursor].c : null
+  const r = last !== null && risk > 0 ? (last - e) / risk : 0
   // the open result sits clear of the latest wicks
-  const rAt = Math.min(y(last) - font * 1.4, y(Math.max(...shown.slice(-4).map((k) => k.h))) - font * 0.7)
+  const rAt =
+    last === null ? 0 : Math.min(y(last) - font * 1.4, y(Math.max(...shown.slice(-4).map((k) => k.h))) - font * 0.7)
 
   const ticks = Array.from({ length: 6 }, (_, i) => lo + ((hi - lo) * (i + 0.5)) / 6)
   const fmt = (v: number) => Math.round(v).toLocaleString('en-US')
   const posEnd = x(Math.min(count - 1, cursor + Math.round(count * 0.14)))
+  const done = cursor >= count - 1
+
+  const reveal = (clientX: number, svg: SVGSVGElement) => {
+    const rect = svg.getBoundingClientRect()
+    const px = ((clientX - rect.left) / rect.width) * w
+    // a bar is revealed once the pointer is past it; the price axis at the right edge is "to the end"
+    const i = px >= w - axis ? count - 1 : Math.floor(px / step) - 1
+    setCursor(Math.min(count - 1, Math.max(from, i)))
+  }
 
   return (
     <svg
       viewBox={`0 0 ${w} ${h}`}
-      className={cn('block h-auto w-full', className)}
-      role="img"
-      aria-label="A replay in progress: a long position opened after a sell-off, the next candles still hidden"
+      className={cn('block h-auto w-full cursor-col-resize touch-pan-y outline-none', className)}
+      role="group"
+      tabIndex={0}
+      aria-label="A replay of a long position opened after a sell-off, with the candles hidden. Move across the chart, or use the arrow keys, to reveal them from the first bar to the last."
       style={{ fontFamily: 'var(--font-mono)', fontSize: font }}
+      onPointerMove={(e) => reveal(e.clientX, e.currentTarget)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight') setCursor((c) => Math.min(count - 1, c + 1))
+        else if (e.key === 'ArrowLeft') setCursor((c) => Math.max(from, c - 1))
+        else return
+        e.preventDefault()
+      }}
     >
       <defs>
         <pattern
@@ -91,7 +116,7 @@ function CandleArt({ w, h, count, cursor, entry, font, hidden, swing, seed, clas
         <g key={t}>
           <line x1="0" x2={w - axis} y1={y(t)} y2={y(t)} stroke="var(--hairline)" strokeWidth="1" />
           {/* the last-price tag owns its row */}
-          {Math.abs(y(t) - y(last)) > font * 1.6 && (
+          {(last === null || Math.abs(y(t) - y(last)) > font * 1.6) && (
             <text x={w - axis + font * 0.8} y={y(t)} dy="0.35em" fill="var(--muted-foreground)">
               {fmt(t)}
             </text>
@@ -99,34 +124,45 @@ function CandleArt({ w, h, count, cursor, entry, font, hidden, swing, seed, clas
         </g>
       ))}
 
-      {/* long position: target and stop zones, the only colour on the page's chart */}
-      <rect
-        x={x(entry)}
-        y={y(target)}
-        width={posEnd - x(entry)}
-        height={y(e) - y(target)}
-        fill="var(--up)"
-        opacity="0.13"
-      />
-      <rect x={x(entry)} y={y(e)} width={posEnd - x(entry)} height={y(stop) - y(e)} fill="var(--down)" opacity="0.13" />
-      <line
-        x1={x(entry)}
-        x2={posEnd}
-        y1={y(e)}
-        y2={y(e)}
-        stroke="currentColor"
-        strokeOpacity="0.7"
-        strokeDasharray="6 5"
-      />
-      <text x={x(entry) + font * 0.6} y={y(target) - font * 0.7} fill="var(--up)">
-        Target {fmt(target)}
-      </text>
-      <text x={x(entry) + font * 0.6} y={y(stop) + font * 1.4} fill="var(--down)">
-        Stop {fmt(stop)}
-      </text>
+      {/* long position: target and stop zones, drawn once the cursor has reached the entry */}
+      {opened && (
+        <g>
+          <rect
+            x={x(entry)}
+            y={y(target)}
+            width={posEnd - x(entry)}
+            height={y(e) - y(target)}
+            fill="var(--up)"
+            opacity="0.13"
+          />
+          <rect
+            x={x(entry)}
+            y={y(e)}
+            width={posEnd - x(entry)}
+            height={y(stop) - y(e)}
+            fill="var(--down)"
+            opacity="0.13"
+          />
+          <line
+            x1={x(entry)}
+            x2={posEnd}
+            y1={y(e)}
+            y2={y(e)}
+            stroke="currentColor"
+            strokeOpacity="0.7"
+            strokeDasharray="6 5"
+          />
+          <text x={x(entry) + font * 0.6} y={y(target) - font * 0.7} fill="var(--up)">
+            Target {fmt(target)}
+          </text>
+          <text x={x(entry) + font * 0.6} y={y(stop) + font * 1.4} fill="var(--down)">
+            Stop {fmt(stop)}
+          </text>
+        </g>
+      )}
 
-      {/* candles revealed so far; the last stretch steps in like the replay does */}
-      <g className="replay-reveal" style={{ ['--reveal-from' as string]: `${(x(cursor - 24) / w) * 100}%` }}>
+      {/* candles revealed so far */}
+      <g>
         <Candles data={shown} x={x} y={y} body={body} />
         {/* the levels the next break would come from, up to the cursor */}
         {[structure.lastHigh, structure.lastLow].map(
@@ -183,55 +219,69 @@ function CandleArt({ w, h, count, cursor, entry, font, hidden, swing, seed, clas
               </text>
             ),
         )}
-        {/* entry arrow under the entry candle */}
-        <path
-          d={`M ${x(entry)} ${y(shown[entry].l) + font * 0.9} l ${-font * 0.55} ${font * 0.8} h ${font * 1.1} z`}
-          fill="currentColor"
-        />
-        <text x={x(entry)} y={y(shown[entry].l) + font * 2.9} textAnchor="middle" fill="currentColor">
-          L
-        </text>
+        {/* entry arrow under the entry candle, once it is revealed */}
+        {opened && (
+          <>
+            <path
+              d={`M ${x(entry)} ${y(shown[entry].l) + font * 0.9} l ${-font * 0.55} ${font * 0.8} h ${font * 1.1} z`}
+              fill="currentColor"
+            />
+            <text x={x(entry)} y={y(shown[entry].l) + font * 2.9} textAnchor="middle" fill="currentColor">
+              L
+            </text>
+          </>
+        )}
       </g>
 
       {/* the future: nothing past the cursor exists yet */}
       <rect x={cx} y="0" width={w - axis - cx} height={h - font * 1.2} fill={`url(#hatch-${w})`} />
       <rect x={cx} y="0" width={w - axis - cx} height={h - font * 1.2} fill="var(--background)" opacity="0.35" />
       <line x1={cx} x2={cx} y1="0" y2={h - font * 1.2} stroke="currentColor" strokeWidth="1.5" />
-      <rect
-        x={cx + font * 0.8}
-        y={top}
-        width={font * (hidden.length * 0.62 + 1.4)}
-        height={font * 2}
-        fill="var(--background)"
-        stroke="var(--border)"
-      />
-      <text x={cx + font * 1.5} y={top + font * 1.32} fill="currentColor">
-        {hidden}
-      </text>
+      {!done && (
+        <>
+          <rect
+            x={cx + font * 0.8}
+            y={top}
+            width={font * (hidden.length * 0.62 + 1.4)}
+            height={font * 2}
+            fill="var(--background)"
+            stroke="var(--border)"
+          />
+          <text x={cx + font * 1.5} y={top + font * 1.32} fill="currentColor">
+            {hidden}
+          </text>
+        </>
+      )}
 
-      {/* last price + live result of the open long */}
-      <line
-        x1={x(cursor)}
-        x2={w - axis}
-        y1={y(last)}
-        y2={y(last)}
-        stroke="var(--muted-foreground)"
-        strokeDasharray="2 4"
-      />
-      <rect
-        x={w - axis + font * 0.3}
-        y={y(last) - font * 0.85}
-        width={axis - font * 0.4}
-        height={font * 1.7}
-        fill="currentColor"
-      />
-      <text x={w - axis + font * 0.8} y={y(last)} dy="0.35em" fill="var(--background)">
-        {fmt(last)}
-      </text>
-      <text x={cx - font * 0.8} y={rAt} textAnchor="end" fill={r >= 0 ? 'var(--up)' : 'var(--down)'}>
-        {r >= 0 ? '+' : '−'}
-        {Math.abs(r).toFixed(1)}R open
-      </text>
+      {/* last price, and the live result of the long once it is open */}
+      {last !== null && (
+        <>
+          <line
+            x1={x(cursor)}
+            x2={w - axis}
+            y1={y(last)}
+            y2={y(last)}
+            stroke="var(--muted-foreground)"
+            strokeDasharray="2 4"
+          />
+          <rect
+            x={w - axis + font * 0.3}
+            y={y(last) - font * 0.85}
+            width={axis - font * 0.4}
+            height={font * 1.7}
+            fill="currentColor"
+          />
+          <text x={w - axis + font * 0.8} y={y(last)} dy="0.35em" fill="var(--background)">
+            {fmt(last)}
+          </text>
+          {opened && (
+            <text x={cx - font * 0.8} y={rAt} textAnchor="end" fill={r >= 0 ? 'var(--up)' : 'var(--down)'}>
+              {r >= 0 ? '+' : '−'}
+              {Math.abs(r).toFixed(1)}R open
+            </text>
+          )}
+        </>
+      )}
     </svg>
   )
 }
@@ -264,41 +314,41 @@ export function ReplayBand() {
         </div>
       </div>
 
-      <figure className="replay-timeline border-t border-border text-foreground">
+      <figure className="border-t border-border text-foreground">
         <CandleArt
           w={1600}
           h={600}
           count={64}
-          cursor={46}
+          from={-1}
           entry={34}
           font={15}
           swing={4}
           seed={37}
-          hidden="Next bar hidden →"
+          hidden="Move across to reveal →"
           className="hidden md:block"
         />
         <CandleArt
           w={760}
           h={620}
           count={32}
-          cursor={23}
+          from={-1}
           entry={16}
           font={20}
           swing={3}
           seed={150}
-          hidden="Hidden →"
+          hidden="Drag to reveal →"
           className="md:hidden"
         />
         <figcaption className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border px-4 py-3 text-muted-foreground sm:px-8">
           {KEYS.map(([k, what]) => (
             <span key={k} className="flex items-center gap-1.5 num text-xs">
-              <kbd className="inline-grid h-5 min-w-5 place-items-center border border-border px-1 text-[11px] text-foreground">
+              <kbd className="inline-grid h-5 min-w-5 place-items-center rounded-md border border-border px-1 text-[11px] text-foreground">
                 {k}
               </kbd>
               {what}
             </span>
           ))}
-          <span className="ml-auto label">Illustration · synthetic candles</span>
+          <span className="ml-auto label">Move across the chart · synthetic candles</span>
         </figcaption>
       </figure>
     </section>

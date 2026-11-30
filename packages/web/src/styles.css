@@ -92,6 +92,11 @@
 @theme inline {
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  /* the landing page's own voices: station signage for the headline, a chunky grotesk for section titles, a soft
+     serif for quotes. Loaded by the public layout only; the app keeps Geist. */
+  --font-signage: 'Big Shoulders Display Variable', 'Geist Variable', ui-sans-serif, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Geist Variable', ui-sans-serif, sans-serif;
+  --font-quote: 'Young Serif', ui-serif, Georgia, serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -222,30 +227,6 @@
   }
 }
 
-/* Landing Replay band: the last stretch of candles steps in bar by bar as the chart scrolls into view, the way
-   the replay reveals them. Scroll-driven, so it costs no script; without support (or with reduced motion) the
-   chart is simply complete. */
-@keyframes replay-reveal {
-  from {
-    clip-path: inset(0 calc(100% - var(--reveal-from)) 0 0) view-box;
-  }
-  to {
-    clip-path: inset(0 0 0 0) view-box;
-  }
-}
-.replay-timeline {
-  view-timeline-name: --replay;
-}
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .replay-reveal {
-      animation: replay-reveal steps(24, end) both;
-      animation-timeline: --replay;
-      animation-range: entry 35% cover 55%;
-    }
-  }
-}
-
 /* Workspace grid (react-grid-layout): no shadows, tight-radius widgets, ink placeholder to match. */
 .crypz-grid {
   position: relative;
@@ -322,4 +303,231 @@
 }
 @utility hue-text {
   color: oklch(var(--hue-l) 0.15 var(--h));
+}
+
+/* Split-flap tiles (the landing page's board). A physical object, so its colours do not follow the theme: dark tiles,
+   ivory glyphs, and the same profit green and loss red as the app, lifted to read on dark. */
+.flap {
+  position: relative;
+  display: inline-block;
+  width: 1.12em;
+  height: 1.62em;
+  color: oklch(0.96 0.005 95);
+  font-family: var(--font-mono);
+  line-height: 1;
+}
+.flap[data-tone='up'] {
+  color: oklch(0.82 0.17 160);
+}
+.flap[data-tone='down'] {
+  color: oklch(0.76 0.2 20);
+}
+.flap[data-tone='muted'] {
+  color: oklch(0.7 0.01 255);
+}
+.flap-half {
+  position: absolute;
+  inset-inline: 0;
+  overflow: hidden;
+  background: oklch(0.2 0.005 255);
+}
+.flap-top {
+  top: 0;
+  height: 50%;
+  border-radius: 0.16em 0.16em 0 0;
+  transform-origin: bottom;
+}
+.flap-bottom {
+  bottom: 0;
+  height: 50%;
+  border-radius: 0 0 0.16em 0.16em;
+  background: oklch(0.18 0.005 255);
+  transform-origin: top;
+}
+.flap-half b {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  height: 200%;
+  place-items: center;
+  font-weight: 500;
+}
+.flap-top b {
+  top: 0;
+}
+.flap-bottom b {
+  bottom: 0;
+}
+/* the hinge */
+.flap::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  z-index: 3;
+  height: 1px;
+  background: oklch(0.08 0 0 / 0.9);
+}
+/* Only a leaf that is actually turning gets a 3D transform, with its own perspective: a static tile is plain boxes, so
+   a board at rest is a handful of paint layers, not hundreds. */
+@keyframes flap-out {
+  to {
+    transform: perspective(9em) rotateX(-90deg);
+  }
+}
+@keyframes flap-in {
+  from {
+    transform: perspective(9em) rotateX(90deg);
+  }
+  to {
+    transform: perspective(9em) rotateX(0);
+  }
+}
+.flap-out {
+  z-index: 2;
+  backface-visibility: hidden;
+  animation: flap-out 26ms ease-in forwards;
+}
+.flap-in {
+  z-index: 2;
+  backface-visibility: hidden;
+  transform: perspective(9em) rotateX(90deg);
+  animation: flap-in 26ms ease-out 26ms forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flap-out,
+  .flap-in {
+    display: none;
+  }
+}
+
+/* The landing page's tape of sample verdicts: two identical runs side by side, so moving left by one run loops. */
+@keyframes tape {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.tape {
+  animation: tape 50s linear infinite;
+  will-change: transform;
+}
+
+/* Soft colour behind the landing page's two big moments: violet, profit green and amber washes from the corners, in
+   the app's own accents. Static gradients, so they cost nothing while scrolling. */
+.glow {
+  background-image:
+    radial-gradient(55% 65% at 6% 0%, color-mix(in oklab, var(--accent-best) 22%, transparent), transparent 70%),
+    radial-gradient(45% 55% at 96% 8%, color-mix(in oklab, var(--up) 17%, transparent), transparent 70%),
+    radial-gradient(40% 50% at 72% 100%, color-mix(in oklab, var(--accent-risk) 13%, transparent), transparent 70%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tape {
+    animation: none;
+  }
+}
+
+/* Landing feature demos. Everything that loops is paused while the grid is off screen. */
+.feature-grid[data-live='false'] .demo * {
+  animation-play-state: paused !important;
+}
+@keyframes mark-pop {
+  0%,
+  8% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  16%,
+  88% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.mark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mark-pop 7s ease-out infinite;
+}
+@keyframes widget-lift {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  50% {
+    transform: translate(-10px, 8px) rotate(-2.5deg);
+  }
+}
+.widget-lift {
+  animation: widget-lift 4.5s ease-in-out infinite;
+}
+@keyframes ask-type {
+  0%,
+  6% {
+    width: 0;
+  }
+  30%,
+  100% {
+    width: 18ch;
+  }
+}
+@keyframes ask-answer {
+  0%,
+  34% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  44%,
+  92% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.ask-type {
+  animation: ask-type 10s steps(18, end) infinite;
+}
+.ask-answer {
+  animation: ask-answer 10s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark,
+  .widget-lift,
+  .ask-type,
+  .ask-answer {
+    animation: none;
+  }
+  .ask-type {
+    width: 18ch;
+  }
+}
+
+/* The position-size slider, drawn to match the app. */
+.size-range {
+  width: 100%;
+  height: 0.5rem;
+  appearance: none;
+  border-radius: 999px;
+  background: var(--accent);
+  cursor: grab;
+}
+.size-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  border: 3px solid var(--background);
+  background: var(--foreground);
+  box-shadow: 0 1px 4px oklch(0 0 0 / 0.35);
+}
+.size-range::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 999px;
+  border: 3px solid var(--background);
+  background: var(--foreground);
 }
