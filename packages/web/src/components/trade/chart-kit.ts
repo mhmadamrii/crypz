@@ -91,10 +91,11 @@ function themed(lw: LW, p: Palette) {
         horzLine: { color: p.muted, labelBackgroundColor: p.fg },
       },
     },
-    // Hollow candles in the world's two inks: filled = close above open, hollow = below.
+    // Ink candles: a white body when the close is above the open, a black one when below, on both themes. The outline
+    // and wick follow the theme's ink, so a black body still shows on a dark chart and a white one on a light chart.
     candles: {
-      upColor: p.fg,
-      downColor: p.bg,
+      upColor: CANDLE_UP,
+      downColor: CANDLE_DOWN,
       borderUpColor: p.fg,
       borderDownColor: p.fg,
       wickUpColor: p.fg,
@@ -102,6 +103,10 @@ function themed(lw: LW, p: Palette) {
     },
   }
 }
+
+/** Candle bodies: white for a close above the open, black for below, whatever the theme. */
+const CANDLE_UP = '#ffffff'
+const CANDLE_DOWN = '#000000'
 
 /** Create the chart + candle series, and keep both in step with the theme toggle. Call `dispose` on unmount. */
 export function createMosaicChart(lw: LW, el: HTMLElement, onTheme?: (p: Palette) => void) {
