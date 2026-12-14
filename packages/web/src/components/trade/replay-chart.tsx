@@ -1,5 +1,5 @@
 import type { Bar, Candle } from '@crypz/exchanges'
-import type { IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, SeriesMarker, Time } from 'lightweight-charts'
+import type { IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, SeriesMarker, Time } from 'lightweight-charts'
 import type { OpenPosition, PendingOrder, ReplayTrade } from '@/lib/replay'
 
 import { useEffect, useRef, useState } from 'react'
@@ -48,6 +48,7 @@ type Props = {
 }
 
 type Handles = {
+  chart: IChartApi
   timeVisible: (on: boolean) => void
   candles: ISeriesApi<'Candlestick'>
   markers: ISeriesMarkersPluginApi<Time>
@@ -148,6 +149,7 @@ export function ReplayChart({
         made.dispose()
       }
       ref.current = {
+        chart: made.chart,
         timeVisible: (on) => made.chart.applyOptions({ timeScale: { timeVisible: on } }),
         candles: made.candles,
         markers: lw.createSeriesMarkers(made.candles, []),
@@ -173,7 +175,7 @@ export function ReplayChart({
   }, [])
 
   // 2. Candles: a step appends one bar; anything else (first load, a new interval) resets the series.
-  const shown = useRef({ first: 0, length: 0 })
+  const shown = useRef({ symbol: '', barLabel: '' as Bar | '', first: 0, length: 0 })
   useEffect(() => {
     const c = ref.current
     if (!c || !candles.length) return
@@ -186,12 +188,17 @@ export function ReplayChart({
       c.candles.update(toBar(last))
     else {
       c.candles.applyOptions({ priceFormat: precisionFor(candles[candles.length - 1].close) })
+      // only the interval changed mid-replay: drawings and the eye are anchored to real time, so keep the same
+      // window instead of snapping to the newest bars and stranding anything drawn outside it off to the left
+      const barChanged = prev.symbol === symbol && prev.barLabel !== barLabel && prev.length > 0
+      const visible = barChanged ? c.chart.timeScale().getVisibleRange() : null
       c.candles.setData(candles.map(toBar))
-      if (prev.first !== first) c.setView(candles.length)
+      if (barChanged && visible) c.chart.timeScale().setVisibleRange(visible)
+      else if (prev.first !== first) c.setView(candles.length)
     }
-    shown.current = { first, length: candles.length }
+    shown.current = { symbol, barLabel, first, length: candles.length }
     c.refreshIndicators()
-  }, [ready, candles, intraday])
+  }, [ready, candles, intraday, symbol, barLabel])
 
   // the higher timeframe can move the bias, and a footprint day can land, without a new chart candle
   useEffect(() => {

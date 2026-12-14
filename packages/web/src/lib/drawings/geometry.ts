@@ -84,6 +84,9 @@ export function handles(d: Drawing, m: Mapper): Handle[] {
     case 'path':
       out = d.points.map((p, i) => at(String(i), p.time, p.price))
       break
+    case 'ray':
+      out = [at('a', d.a.time, d.a.price, 'ns-resize')]
+      break
   }
   return out.filter((h): h is Handle => h !== null)
 }
@@ -132,6 +135,11 @@ export function hitTest(d: Drawing, m: Mapper, px: number, py: number, selected:
       return inside(d.entry.time, d.end, d.stop, d.target) ? body : null
     case 'path':
       return d.points.some((p, i) => i > 0 && near(d.points[i - 1], p)) ? body : null
+    case 'ray': {
+      const ax = m.x(d.a.time)
+      const ay = m.y(d.a.price)
+      return ax !== null && ay !== null && px >= ax - HIT_PX && Math.abs(py - ay) <= HIT_PX ? body : null
+    }
   }
 }
 
@@ -184,5 +192,8 @@ export function drag(d0: Drawing, part: string, p0: Point, p: Point): Drawing {
       const i = Number(part)
       return { ...d0, points: d0.points.map((q, j) => (j === i ? p : q)) }
     }
+    case 'ray':
+      // dragging the body only nudges the level; the anchor handle can also move it in time
+      return { ...d0, a: part === 'a' ? p : { ...d0.a, price: p.price } }
   }
 }

@@ -196,7 +196,7 @@ export function CandleChart({ exchange, symbol, bar, positions = [], focus, clas
   }, [])
 
   // 2. Sync: push candles and markers into the chart whenever they change.
-  const shown = useRef({ key: '', first: 0, length: 0 })
+  const shown = useRef({ exchange: '', symbol: '', bar: '' as Bar | '', key: '', first: 0, length: 0 })
   useEffect(() => {
     const c = chartRef.current
     if (!c || !candles.length) return
@@ -204,6 +204,9 @@ export function CandleChart({ exchange, symbol, bar, positions = [], focus, clas
     const prev = shown.current
     const first = candles[0].time
     const ts = c.chart.timeScale()
+    // only the interval changed: drawings and the user's eye are anchored to real time, so keep showing the same
+    // window instead of snapping to the newest bars and stranding anything drawn outside it off to the left
+    const sameInstrument = prev.exchange === exchange && prev.symbol === symbol && prev.length > 0
 
     if (
       prev.key === key &&
@@ -218,8 +221,15 @@ export function CandleChart({ exchange, symbol, bar, positions = [], focus, clas
     } else {
       c.candles.applyOptions({ priceFormat: precisionFor(candles[candles.length - 1].close) })
       const range = ts.getVisibleLogicalRange()
+      const barChanged = sameInstrument && prev.bar !== bar
+      const visible = barChanged ? ts.getVisibleRange() : null
       c.candles.setData(candles.map(toBar))
-      if (prev.key !== key) {
+      if (barChanged) {
+        c.chart.applyOptions({ timeScale: { timeVisible: BAR_MS[bar] < BAR_MS['1D'] } })
+        if (visible) ts.setVisibleRange(visible)
+        else ts.setVisibleLogicalRange({ from: Math.max(0, candles.length - 140), to: candles.length + 4 })
+        setHovered(null)
+      } else if (prev.key !== key) {
         c.chart.applyOptions({ timeScale: { timeVisible: BAR_MS[bar] < BAR_MS['1D'] } })
         ts.setVisibleLogicalRange({ from: Math.max(0, candles.length - 140), to: candles.length + 4 })
         setHovered(null)
@@ -230,7 +240,7 @@ export function CandleChart({ exchange, symbol, bar, positions = [], focus, clas
       }
     }
     c.markers.setMarkers(buildMarkers(candles, positions, bar, palette()))
-    shown.current = { key, first, length: candles.length }
+    shown.current = { exchange, symbol, bar, key, first, length: candles.length }
   }, [ready, candles, positions, exchange, symbol, bar])
 
   // 2b. Live tick: move the forming candle (runs after a data sync, so the poll's bar is never left stale on top).

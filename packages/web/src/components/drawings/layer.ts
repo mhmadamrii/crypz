@@ -78,7 +78,7 @@ const crisp = (v: number) => Math.round(v) + 0.5
 
 type Look = { p: Palette; font: string }
 
-function render(ctx: Ctx, d: Drawing, m: Mapper, look: Look, selected: boolean) {
+function render(ctx: Ctx, d: Drawing, m: Mapper, look: Look, selected: boolean, width: number) {
   const { p } = look
   const pt = (q: Point) => {
     const x = m.x(q.time)
@@ -182,6 +182,26 @@ function render(ctx: Ctx, d: Drawing, m: Mapper, look: Look, selected: boolean) 
       )
       break
     }
+    case 'ray': {
+      const a = pt(d.a)
+      if (!a) return
+      const y = crisp(a.y)
+      ctx.strokeStyle = p.best
+      ctx.lineWidth = 1.5
+      line(a.x, y, width, y)
+
+      const label = fmtPrice(d.a.price)
+      const padX = 6
+      const boxH = 16
+      const boxW = ctx.measureText(label).width + padX * 2
+      const bx = width - boxW
+      ctx.fillStyle = p.best
+      ctx.fillRect(bx, a.y - boxH / 2, boxW, boxH)
+      ctx.fillStyle = p.bg
+      ctx.textAlign = 'left'
+      ctx.fillText(label, bx + padX, a.y)
+      break
+    }
     case 'path': {
       const pts = d.points.map(pt).filter((q): q is { x: number; y: number } => q !== null)
       if (pts.length < 2) return
@@ -244,8 +264,9 @@ export function attachDrawingLayer(opts: {
     draw: (target) =>
       target.useMediaCoordinateSpace(({ context }) => {
         const s = store.get()
-        if (!s.hidden) for (const d of store.list(symbol)) render(context, d, m, look, d.id === s.selected)
-        if (draft) render(context, draft.d, m, look, false)
+        const width = chart.timeScale().width()
+        if (!s.hidden) for (const d of store.list(symbol)) render(context, d, m, look, d.id === s.selected, width)
+        if (draft) render(context, draft.d, m, look, false, width)
       }),
   }
   const views: IPrimitivePaneView[] = [{ zOrder: () => 'top', renderer: () => renderer }]
@@ -349,6 +370,10 @@ export function attachDrawingLayer(opts: {
       })
       return
     }
+    if (tool === 'ray') {
+      commit({ id: newId(), kind: 'ray', a: p })
+      return
+    }
     if (tool === 'path') {
       if (draft?.d.kind === 'path') draft.d = { ...draft.d, points: [...draft.d.points.slice(0, -1), p, p] }
       else draft = { d: { id: newId(), kind: 'path', points: [p, p] }, stage: 'click', downX: x, downY: y }
@@ -356,7 +381,13 @@ export function attachDrawingLayer(opts: {
       return
     }
     // two-point tools: drag out, or click and click again
-    if (draft && draft.stage === 'click' && draft.d.kind !== 'path' && draft.d.kind !== 'position') {
+    if (
+      draft &&
+      draft.stage === 'click' &&
+      draft.d.kind !== 'path' &&
+      draft.d.kind !== 'position' &&
+      draft.d.kind !== 'ray'
+    ) {
       commit({ ...draft.d, b: p })
       return
     }
@@ -376,7 +407,7 @@ export function attachDrawingLayer(opts: {
       if (!p) return
       const d = draft.d
       if (d.kind === 'path') draft.d = { ...d, points: [...d.points.slice(0, -1), p] }
-      else if (d.kind !== 'position') draft.d = { ...d, b: p }
+      else if (d.kind !== 'position' && d.kind !== 'ray') draft.d = { ...d, b: p }
       requestUpdate()
       return
     }
@@ -418,6 +449,7 @@ export function attachDrawingLayer(opts: {
     KeyL: 'long',
     KeyS: 'short',
     KeyP: 'path',
+    KeyH: 'ray',
   }
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return

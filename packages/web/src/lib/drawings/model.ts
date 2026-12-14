@@ -9,9 +9,11 @@ export type Drawing =
   | { id: string; kind: 'fib'; a: Point; b: Point }
   | { id: string; kind: 'position'; side: 'long' | 'short'; entry: Point; stop: number; target: number; end: number }
   | { id: string; kind: 'path'; points: Point[] }
+  /** A level pinned at `a`, drawn rightward to the edge of the pane. */
+  | { id: string; kind: 'ray'; a: Point }
 
 export type Kind = Drawing['kind']
-export type Tool = 'cursor' | 'trend' | 'rect' | 'fib' | 'long' | 'short' | 'path'
+export type Tool = 'cursor' | 'trend' | 'rect' | 'fib' | 'long' | 'short' | 'path' | 'ray'
 
 export const FIB_LEVELS = [1, 0.786, 0.618, 0.5, 0, -0.2] as const
 
