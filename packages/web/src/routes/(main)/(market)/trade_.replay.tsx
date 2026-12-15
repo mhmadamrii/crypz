@@ -338,8 +338,11 @@ function ReplaySession({
 
   // closing is also cancelling an order that has not filled
   const close = () => {
-    if (state.pending) dispatch({ type: 'cancel' })
-    else if (current) dispatch({ type: 'close', candle: current })
+    if (state.pending) {
+      dispatch({ type: 'cancel' })
+      setStop('')
+      setTarget('')
+    } else if (current) dispatch({ type: 'close', candle: current })
   }
 
   const editLevel = (which: 'stop' | 'target', v: string) => {
