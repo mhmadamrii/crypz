@@ -1,14 +1,25 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions, useSuspenseQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { BAR_MS, type Bar, type Candle, type ExchangeId, type LongShortKind, type StatBar } from '@crypz/exchanges'
+import {
+  BAR_MS,
+  fetchOkxCandles,
+  type Bar,
+  type Candle,
+  type ExchangeId,
+  type LongShortKind,
+  type StatBar,
+} from '@crypz/exchanges'
 
 import { api, unwrap } from './api'
 import { DEFAULT_STATE } from '@/components/workspace/model'
 import { parseInstrument } from './book'
 import { fetchRange } from './bots/fetch'
+import { DESKTOP } from './desktop'
 
 const getCandles = (exchange: ExchangeId, symbol: string, bar: Bar, before?: number) =>
-  unwrap(api.market.candles.$get({ query: { exchange, symbol, bar, ...(before ? { before: String(before) } : {}) } }))
+  DESKTOP
+    ? fetchOkxCandles(symbol, bar, before)
+    : unwrap(api.market.candles.$get({ query: { exchange, symbol, bar, ...(before ? { before: String(before) } : {}) } }))
 
 // Every server read goes through these, so caching, polling and dedupe live in one place.
 
@@ -259,6 +270,8 @@ const OKX_REST = 'https://www.okx.com'
  * An instrument's spec (tick size, contract value) from OKX's public REST. It needs no key and answers cross-origin,
  * so the browser asks directly, like the WebSocket feed. Specs barely ever change, hence never refetched.
  */
+export const POPULAR_INSTRUMENTS = POPULAR
+
 export const instrumentQuery = (symbol: string) =>
   queryOptions({
     queryKey: ['instrument', symbol],

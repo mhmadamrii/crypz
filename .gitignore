@@ -13,3 +13,7 @@ dist
 
 # prisma client (regenerated on install)
 packages/db/src/generated
+
+dist-desktop
+**/src-tauri/target
+**/src-tauri/gen

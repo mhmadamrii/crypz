@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { QueryObserver, useQueries, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { DESKTOP } from '@/lib/desktop'
 import { BAR_MS, type Bar, type Candle, type ExchangeId } from '@crypz/exchanges'
 import { FIRST_HISTORY_DAY, minutesOf, okxDays, type Minute } from '@/lib/footprint'
 import { useIndicators } from '@/lib/indicators/store'
@@ -77,7 +78,7 @@ export function useFootprintHistory(exchange: ExchangeId, symbol: string, bar: B
   const [build, setBuild] = useState(false)
   // days whose prompt the user closed; they are not asked about again this session
   const [skipped, setSkipped] = useState<string[]>([])
-  const on = s.on && exchange === 'okx' && BAR_MS[bar] <= FOOTPRINT_MAX_BAR
+  const on = s.on && !DESKTOP && exchange === 'okx' && BAR_MS[bar] <= FOOTPRINT_MAX_BAR
   const from = revealed[Math.max(0, revealed.length - LOOKBACK)]?.time ?? now
   const days =
     on && revealed.length

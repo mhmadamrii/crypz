@@ -1,6 +1,5 @@
 import { createHmac } from 'node:crypto'
 import {
-  BAR_MS,
   type AccountSnapshot,
   type Bar,
   type Candle,
@@ -13,6 +12,7 @@ import {
   type OpenPosition,
   type Position,
 } from './types'
+import { fetchOkxCandles } from './okx-candles'
 
 const BASE_URL = 'https://www.okx.com'
 
@@ -116,8 +116,6 @@ async function okxPublic<T>(path: string, params: Record<string, string>): Promi
 const instType = (symbol: string) => (symbol.endsWith('-SWAP') ? 'swap' : /-\d{6}$/.test(symbol) ? 'futures' : 'spot')
 const tradeUrl = (symbol: string) => `${BASE_URL}/trade-${instType(symbol)}/${symbol.toLowerCase()}`
 
-// OKX's 6H-and-up bars default to Hong Kong time; the -utc variants close on UTC boundaries like every other venue.
-const okxBar = (bar: Bar) => (BAR_MS[bar] >= BAR_MS['6H'] ? `${bar}utc` : bar)
 
 const num = (v: string) => (v === '' || v == null ? 0 : Number(v))
 
@@ -235,22 +233,7 @@ export const okx: ExchangeAdapter = {
 
   // Latest bars come from /candles (up to 300); older pages from /history-candles (100 per call).
   async fetchCandles(symbol, bar, before) {
-    const rows = await okxPublic<string[][]>(before ? '/api/v5/market/history-candles' : '/api/v5/market/candles', {
-      instId: symbol,
-      bar: okxBar(bar),
-      limit: before ? '100' : '300',
-      ...(before ? { after: String(before) } : {}),
-    })
-    return rows
-      .map((r): Candle => ({
-        time: num(r[0]),
-        open: num(r[1]),
-        high: num(r[2]),
-        low: num(r[3]),
-        close: num(r[4]),
-        volume: num(r[5]),
-      }))
-      .reverse()
+    return fetchOkxCandles(symbol, bar, before)
   },
 
   // OKX's trading-statistics series: 100 periods of taker volume, rows of [ts, sellVol, buyVol] in contracts.
