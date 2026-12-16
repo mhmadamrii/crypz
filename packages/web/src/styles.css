@@ -3,6 +3,10 @@
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
 
+/* scanned from here, not from the Vite root, so the desktop build (root: desktop/) finds the same classes */
+@source './';
+@source '../desktop';
+
 @custom-variant dark (&:is(.dark *));
 
 /* Light: warm paper, ink type. */

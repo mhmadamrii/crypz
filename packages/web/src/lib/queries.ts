@@ -287,7 +287,12 @@ export const instrumentQuery = (symbol: string) =>
 
 /** Instruments for the pickers: the ones you traded (most-traded first), then popular perpetuals. */
 export function useInstruments() {
+  // the desktop app has no account behind it: the liquid perpetuals are the whole list (a build-time constant, so
+  // the hooks below never change order)
+  if (DESKTOP) return POPULAR
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   const { positions } = usePortfolio()
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   return useMemo(() => {
     const n = new Map<string, number>()
     for (const p of positions) n.set(p.symbol, (n.get(p.symbol) ?? 0) + 1)
