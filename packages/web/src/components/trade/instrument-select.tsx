@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
+import { isForex } from '@crypz/exchanges'
 import { useInstruments } from '@/lib/queries'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -53,6 +54,7 @@ export function InstrumentSelect({
                 >
                   <Check className={cn('size-4', s === value ? 'opacity-100' : 'opacity-0')} />
                   {s}
+                  {isForex(s) && <span className="ml-auto label">FX</span>}
                 </CommandItem>
               ))}
             </CommandGroup>

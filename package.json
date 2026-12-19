@@ -13,7 +13,9 @@
     "db:studio": "pnpm --filter @crypz/db studio",
     "test": "pnpm --filter web test",
     "typecheck": "pnpm --filter web exec tsc --noEmit -p . && pnpm --filter @crypz/api typecheck",
-    "db:generate": "pnpm --filter @crypz/db generate"
+    "db:generate": "pnpm --filter @crypz/db generate",
+    "dev:desktop": "pnpm --filter web exec tauri dev",
+    "build:desktop": "pnpm --filter web exec tauri build"
   },
   "packageManager": "pnpm@12.11.2",
   "devDependencies": {

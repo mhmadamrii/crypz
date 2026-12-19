@@ -2,3 +2,4 @@
 export * from './types'
 export * from './stats'
 export * from './okx-candles'
+export * from './forex'

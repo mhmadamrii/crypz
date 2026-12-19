@@ -2,7 +2,10 @@ import { infiniteQueryOptions, keepPreviousData, queryOptions, useSuspenseQuery 
 import { useMemo } from 'react'
 import {
   BAR_MS,
+  FOREX_PAIRS,
+  fetchForexCandles,
   fetchOkxCandles,
+  isForex,
   type Bar,
   type Candle,
   type ExchangeId,
@@ -17,9 +20,12 @@ import { fetchRange } from './bots/fetch'
 import { DESKTOP } from './desktop'
 
 const getCandles = (exchange: ExchangeId, symbol: string, bar: Bar, before?: number) =>
-  DESKTOP
-    ? fetchOkxCandles(symbol, bar, before)
-    : unwrap(api.market.candles.$get({ query: { exchange, symbol, bar, ...(before ? { before: String(before) } : {}) } }))
+  // forex comes straight from Binance (not on OKX, and not worth a trip through the API); the rest from OKX
+  isForex(symbol)
+    ? fetchForexCandles(symbol, bar, before)
+    : DESKTOP
+      ? fetchOkxCandles(symbol, bar, before)
+      : unwrap(api.market.candles.$get({ query: { exchange, symbol, bar, ...(before ? { before: String(before) } : {}) } }))
 
 // Every server read goes through these, so caching, polling and dedupe live in one place.
 
@@ -289,7 +295,7 @@ export const instrumentQuery = (symbol: string) =>
 export function useInstruments() {
   // the desktop app has no account behind it: the liquid perpetuals are the whole list (a build-time constant, so
   // the hooks below never change order)
-  if (DESKTOP) return POPULAR
+  if (DESKTOP) return [...FOREX_PAIRS, ...POPULAR]
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const { positions } = usePortfolio()
   // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -297,7 +303,7 @@ export function useInstruments() {
     const n = new Map<string, number>()
     for (const p of positions) n.set(p.symbol, (n.get(p.symbol) ?? 0) + 1)
     const traded = [...n.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s)
-    return [...traded, ...POPULAR.filter((s) => !n.has(s))]
+    return [...FOREX_PAIRS, ...traded, ...POPULAR.filter((s) => !n.has(s))]
   }, [positions])
 }
 
