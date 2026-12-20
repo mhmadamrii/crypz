@@ -270,7 +270,7 @@ function ReplaySession({
   const [error, setError] = useState<string | null>(null)
   // risk per trade: when on, the size comes from the risk and the stop, and the target from the reward multiple
   const [riskOn, setRiskOn] = useState(false)
-  const [riskOpen, setRiskOpen] = useState(true)
+  const [riskOpen, setRiskOpen] = useState(false)
   const [riskPct, setRiskPct] = useState(1)
   const [rrText, setRrText] = useState('2')
 
