@@ -201,6 +201,15 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  packages/backtest:
+    devDependencies:
+      '@types/bun':
+        specifier: ^1.4.3
+        version: 1.4.3
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   packages/db:
     dependencies:
       '@prisma/adapter-pg':

@@ -11,9 +11,11 @@ export type Drawing =
   | { id: string; kind: 'path'; points: Point[] }
   /** A level pinned at `a`, drawn rightward to the edge of the pane. */
   | { id: string; kind: 'ray'; a: Point }
+  /** Volume profile over a fixed time range: only the times matter, the price extent follows the candles inside. */
+  | { id: string; kind: 'vp'; a: Point; b: Point }
 
 export type Kind = Drawing['kind']
-export type Tool = 'cursor' | 'trend' | 'rect' | 'fib' | 'long' | 'short' | 'path' | 'ray'
+export type Tool = 'cursor' | 'trend' | 'rect' | 'fib' | 'long' | 'short' | 'path' | 'ray' | 'vp'
 
 export const FIB_LEVELS = [1, 0.786, 0.618, 0.5, 0, -0.2] as const
 

@@ -13,6 +13,7 @@ import { drag, handles, hitTest, type Mapper } from '@/lib/drawings/geometry'
 import { FIB_LEVELS, fibPrice, newId, positionStats, type Drawing, type Point } from '@/lib/drawings/model'
 import { drawings as store } from '@/lib/drawings/store'
 import { fmtPrice, fmtSigned } from '@/lib/format'
+import { profileOf } from '@/lib/profile'
 
 // The drawing layer for one chart: a series primitive renders every drawing inside the chart canvas, and a small
 // pointer state machine on the chart box creates, selects, drags and deletes them.
@@ -52,7 +53,27 @@ export function createMapper(
     return c[i].time + (l - i) * (c[i + 1].time - c[i].time)
   }
   const ts = chart.timeScale()
+  /** The candles that opened between two times, both ends included. */
+  const candlesIn = (t1: number, t2: number) => {
+    const c = candles()
+    let lo = 0
+    let hi = c.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (c[mid].time < t1) lo = mid + 1
+      else hi = mid
+    }
+    let end = lo
+    while (end < c.length && c[end].time <= t2) end++
+    return c.slice(lo, end)
+  }
   return {
+    candlesIn,
+    extent: (t1, t2) => {
+      const inRange = candlesIn(t1, t2)
+      if (!inRange.length) return null
+      return { hi: Math.max(...inRange.map((k) => k.high)), lo: Math.min(...inRange.map((k) => k.low)) }
+    },
     x: (time) => {
       const l = toLogical(time)
       return l === null ? null : ts.logicalToCoordinate(l as Logical)
@@ -69,7 +90,10 @@ export function createMapper(
       const l = toLogical(time)
       return l === null ? time + bars * barMsOf() : (fromLogical(l + bars) ?? time + bars * barMsOf())
     },
-  } satisfies Mapper & { shiftBars: (time: number, bars: number) => number }
+  } satisfies Mapper & {
+    shiftBars: (time: number, bars: number) => number
+    candlesIn: (t1: number, t2: number) => Candle[]
+  }
 }
 
 type DrawMapper = ReturnType<typeof createMapper>
@@ -78,7 +102,7 @@ const crisp = (v: number) => Math.round(v) + 0.5
 
 type Look = { p: Palette; font: string }
 
-function render(ctx: Ctx, d: Drawing, m: Mapper, look: Look, selected: boolean, width: number) {
+function render(ctx: Ctx, d: Drawing, m: DrawMapper, look: Look, selected: boolean, width: number) {
   const { p } = look
   const pt = (q: Point) => {
     const x = m.x(q.time)
@@ -202,8 +226,59 @@ function render(ctx: Ctx, d: Drawing, m: Mapper, look: Look, selected: boolean, 
       ctx.fillText(label, bx + padX, a.y)
       break
     }
+    case 'vp': {
+      const t1 = Math.min(d.a.time, d.b.time)
+      const t2 = Math.max(d.a.time, d.b.time)
+      const x1 = m.x(t1)
+      const x2 = m.x(t2)
+      const inRange = m.candlesIn(t1, t2)
+      if (x1 === null || x2 === null || !inRange.length) return
+      const prof = profileOf(inRange)
+      const yTop = m.y(prof.hi)
+      const yBottom = m.y(prof.lo)
+      if (yTop === null || yBottom === null) return
+      const left = Math.round(x1)
+      const w = Math.max(1, Math.round(x2 - x1))
+
+      ctx.fillStyle = withAlpha(p.fg, 0.04)
+      ctx.fillRect(left, Math.round(yTop), w, Math.round(yBottom - yTop))
+      ctx.strokeStyle = withAlpha(p.fg, 0.3)
+      ctx.lineWidth = 1
+      ctx.strokeRect(left + 0.5, crisp(yTop), w, Math.round(yBottom - yTop))
+
+      // bars grow rightwards from the range start; the busiest row takes 70% of the range's width
+      const room = w * 0.7
+      for (let b = 0; b < prof.vols.length; b++) {
+        if (!prof.vols[b]) continue
+        const yHigh = m.y(prof.lo + (b + 1) * prof.size)
+        const yLow = m.y(prof.lo + b * prof.size)
+        if (yHigh === null || yLow === null) continue
+        const inArea = b >= prof.bottom && b <= prof.top
+        ctx.fillStyle = withAlpha(p.fg, b === prof.poc ? 0.8 : inArea ? 0.4 : 0.18)
+        ctx.fillRect(
+          left,
+          Math.round(yHigh),
+          Math.max(1, Math.round((prof.vols[b] / prof.peak) * room)),
+          Math.max(1, Math.round(yLow - yHigh) - 1),
+        )
+      }
+
+      // point of control across the whole range, with the value area edges dotted
+      const edge = (price: number, dash: number[], alpha: number) => {
+        const y = m.y(price)
+        if (y === null) return
+        ctx.strokeStyle = withAlpha(p.fg, alpha)
+        ctx.setLineDash(dash)
+        line(left, crisp(y), left + w, crisp(y))
+        ctx.setLineDash([])
+      }
+      edge(prof.lo + (prof.poc + 0.5) * prof.size, [], 0.85)
+      edge(prof.lo + (prof.top + 1) * prof.size, [1, 3], 0.55)
+      edge(prof.lo + prof.bottom * prof.size, [1, 3], 0.55)
+      break
+    }
     case 'path': {
-      const pts = d.points.map(pt).filter((q): q is { x: number; y: number } => q !== null)
+      const pts = d.points.map(pt).filter((q): q is NonNullable<typeof q> => q !== null)
       if (pts.length < 2) return
       ctx.strokeStyle = p.fg
       ctx.lineWidth = 1.5
@@ -450,6 +525,7 @@ export function attachDrawingLayer(opts: {
     KeyS: 'short',
     KeyP: 'path',
     KeyH: 'ray',
+    KeyV: 'vp',
   }
   const onKey = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) return

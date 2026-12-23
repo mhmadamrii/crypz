@@ -17,3 +17,7 @@ packages/db/src/generated
 dist-desktop
 **/src-tauri/target
 **/src-tauri/gen
+
+# backtest
+packages/backtest/.cache
+packages/backtest/out

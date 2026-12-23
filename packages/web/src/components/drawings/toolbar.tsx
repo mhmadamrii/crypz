@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
+  ChartBar,
   Delete,
   Eye,
   EyeOff,
@@ -24,6 +25,7 @@ const TOOLS: { tool: Tool; label: string; keys?: string; icon: LucideIcon }[] = 
   { tool: 'rect', label: 'Rectangle', keys: '⌥R', icon: RectangleHorizontal },
   { tool: 'fib', label: 'Fib retracement', keys: '⌥F', icon: Rows3 },
   { tool: 'ray', label: 'Horizontal ray', keys: '⌥H', icon: Minus },
+  { tool: 'vp', label: 'Volume profile · fixed range', keys: '⌥V', icon: ChartBar },
   { tool: 'long', label: 'Long position', keys: '⌥L', icon: TrendingUp },
   { tool: 'short', label: 'Short position', keys: '⌥S', icon: TrendingDown },
   { tool: 'path', label: 'Path · double-click or Enter to finish', keys: '⌥P', icon: Waypoints },

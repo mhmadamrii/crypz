@@ -7,6 +7,8 @@ export type Mapper = {
   x: (time: number) => number | null
   y: (price: number) => number | null
   point: (x: number, y: number) => Point | null
+  /** Highest and lowest price traded between two times, or null when no candle falls in that span. */
+  extent: (t1: number, t2: number) => { hi: number; lo: number } | null
 }
 
 export type Handle = { key: string; x: number; y: number; cursor: string }
@@ -87,6 +89,13 @@ export function handles(d: Drawing, m: Mapper): Handle[] {
     case 'ray':
       out = [at('a', d.a.time, d.a.price, 'ns-resize')]
       break
+    case 'vp': {
+      const e = m.extent(Math.min(d.a.time, d.b.time), Math.max(d.a.time, d.b.time))
+      if (!e) break
+      const mid = (e.hi + e.lo) / 2
+      out = [at('a', d.a.time, mid, 'ew-resize'), at('b', d.b.time, mid, 'ew-resize')]
+      break
+    }
   }
   return out.filter((h): h is Handle => h !== null)
 }
@@ -139,6 +148,10 @@ export function hitTest(d: Drawing, m: Mapper, px: number, py: number, selected:
       const ax = m.x(d.a.time)
       const ay = m.y(d.a.price)
       return ax !== null && ay !== null && px >= ax - HIT_PX && Math.abs(py - ay) <= HIT_PX ? body : null
+    }
+    case 'vp': {
+      const e = m.extent(Math.min(d.a.time, d.b.time), Math.max(d.a.time, d.b.time))
+      return e && inside(d.a.time, d.b.time, e.hi, e.lo) ? body : null
     }
   }
 }
@@ -195,5 +208,10 @@ export function drag(d0: Drawing, part: string, p0: Point, p: Point): Drawing {
     case 'ray':
       // dragging the body only nudges the level; the anchor handle can also move it in time
       return { ...d0, a: part === 'a' ? p : { ...d0.a, price: p.price } }
+    case 'vp':
+      // the range only ever moves in time
+      if (part === 'a') return { ...d0, a: { ...d0.a, time: p.time } }
+      if (part === 'b') return { ...d0, b: { ...d0.b, time: p.time } }
+      return { ...d0, a: shift(d0.a, dt, 0), b: shift(d0.b, dt, 0) }
   }
 }
