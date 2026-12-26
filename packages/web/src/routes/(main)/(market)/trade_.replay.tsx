@@ -14,6 +14,7 @@ export const Route = createFileRoute('/(main)/(market)/trade_/replay')({
     from: typeof s.from === 'string' && LOCAL_MINUTE.test(s.from) ? s.from : undefined,
     equity: /^\d*\.?\d*$/.test(searchText(s.equity) ?? 'x') ? searchText(s.equity) : undefined,
     lev: LEVERAGES.map(String).includes(searchText(s.lev) ?? '') ? searchText(s.lev) : undefined,
+    hist: /^\d+$/.test(searchText(s.hist) ?? 'x') ? searchText(s.hist) : undefined,
   }),
   head: () => ({ meta: [{ title: 'Replay · crypz' }] }),
   component: Replay,

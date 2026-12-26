@@ -34,7 +34,7 @@ import { mergeCandles } from '@/lib/candles'
 import { DESKTOP } from '@/lib/desktop'
 import { DEFAULT_BAR, DEFAULT_SYMBOL, MARKET_EXCHANGE } from '@/lib/market'
 import { useIndicators } from '@/lib/indicators/store'
-import { replayCandlesQuery, replayFineQuery } from '@/lib/queries'
+import { DEFAULT_REPLAY_HISTORY, replayCandlesQuery, replayFineQuery } from '@/lib/queries'
 import {
   DEFAULT_LEVERAGE,
   equityReturn,
@@ -66,10 +66,12 @@ import {
 } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-export type Search = { symbol?: string; bar?: Bar; from?: string; equity?: string; lev?: string }
+export type Search = { symbol?: string; bar?: Bar; from?: string; equity?: string; lev?: string; hist?: string }
 
 const SPEEDS = [1, 2, 5, 10] // bars per second
 const DAY = 864e5
+const MIN_HISTORY = 100
+const MAX_HISTORY = 5000
 
 /**
  * The replay screen. It knows nothing of routing: the search state, the instrument list and the exit control come
@@ -96,6 +98,11 @@ export function ReplayPage({
   const fromInput = search.from ?? toLocalInput(startOfDay(Date.now() - 30 * DAY))
   const from = new Date(fromInput).getTime()
   const exchange = MARKET_EXCHANGE
+  const historyBars = Number(search.hist ?? DEFAULT_REPLAY_HISTORY)
+  const onHistoryBars = (n: number) => {
+    const clamped = Math.min(MAX_HISTORY, Math.max(MIN_HISTORY, n))
+    set({ hist: clamped === DEFAULT_REPLAY_HISTORY ? undefined : String(clamped) })
+  }
 
   const shuffle = () => {
     // anywhere from two years back to two weeks ago, on the hour
@@ -126,6 +133,21 @@ export function ReplayPage({
           <Shuffle />
           <span className="hidden xl:inline">Random</span>
         </Button>
+        <label className="hidden items-center gap-2 lg:flex">
+          <span className="hidden label xl:inline">Candles</span>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={MIN_HISTORY}
+            max={MAX_HISTORY}
+            step={100}
+            value={historyBars}
+            onChange={(e) => e.target.value && onHistoryBars(Number(e.target.value))}
+            className="h-8 w-20 px-2 num text-xs"
+            aria-label="Candles of history loaded before the session start"
+            title="How many candles load before the session start"
+          />
+        </label>
         <IndicatorMenu barMs={BAR_MS[bar]} footprint={!DESKTOP} className="hidden md:inline-flex" />
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <span className="hidden sm:contents">
@@ -143,6 +165,7 @@ export function ReplayPage({
         bar={bar}
         from={from}
         onBar={(b) => set({ bar: b })}
+        historyBars={historyBars}
         equity={search.equity ?? ''}
         onEquity={(v) => set({ equity: v || undefined })}
         leverage={Number(search.lev ?? DEFAULT_LEVERAGE)}
@@ -186,6 +209,7 @@ function ReplaySession({
   bar,
   from,
   onBar,
+  historyBars,
   equity,
   onEquity,
   leverage,
@@ -198,6 +222,8 @@ function ReplaySession({
   bar: Bar
   from: number
   onBar: (bar: Bar) => void
+  /** Candles of history to load before the session start. */
+  historyBars: number
   /** Optional starting equity (raw field text); every trade puts the whole balance up as margin. */
   equity: string
   onEquity: (v: string) => void
@@ -215,7 +241,7 @@ function ReplaySession({
   // Each interval loads its window around where the clock stood when you switched to it.
   const [view, setView] = useState({ bar, anchor: state.now })
   if (view.bar !== bar) setView({ bar, anchor: state.now })
-  const q = useInfiniteQuery(replayCandlesQuery(exchange, symbol, bar, view.anchor - BAR_MS[bar]))
+  const q = useInfiniteQuery(replayCandlesQuery(exchange, symbol, bar, view.anchor - BAR_MS[bar], historyBars))
   // First load and interval switches show a spinner over the (blurred) chart; stepping and orders wait for it.
   const loading = q.isPending || q.isPlaceholderData
   const candles = useMemo(() => mergeCandles(q.data?.pages ?? []), [q.data])

@@ -1,5 +1,13 @@
 import type { Bar, Candle } from '@crypz/exchanges'
-import type { IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, SeriesMarker, Time } from 'lightweight-charts'
+import type {
+  IChartApi,
+  IPriceLine,
+  ISeriesApi,
+  ISeriesMarkersPluginApi,
+  SeriesMarker,
+  Time,
+  UTCTimestamp,
+} from 'lightweight-charts'
 import type { OpenPosition, PendingOrder, ReplayTrade } from '@/lib/replay'
 
 import { useEffect, useRef, useState } from 'react'
@@ -181,19 +189,29 @@ export function ReplayChart({
     if (!c || !candles.length) return
     c.timeVisible(intraday)
     const prev = shown.current
+    const sameInterval = prev.symbol === symbol && prev.barLabel === barLabel
     const first = candles[0].time
     const last = candles[candles.length - 1]
     // a step appended one bar, or the forming candle grew or closed in place: the last bar is all that changed
-    if (prev.first === first && (candles.length === prev.length || candles.length === prev.length + 1))
+    if (sameInterval && prev.first === first && (candles.length === prev.length || candles.length === prev.length + 1))
       c.candles.update(toBar(last))
+    // the interval just changed and candles still show the previous one's data (kept on screen while the new
+    // page loads): wait for the real data instead of stamping the new label over the old candles' range, which
+    // would poison the next render's bar-change check and strand any drawing outside the fallback "recent bars" view
+    else if (!sameInterval && prev.first === first && prev.length === candles.length) return
     else {
       c.candles.applyOptions({ priceFormat: precisionFor(candles[candles.length - 1].close) })
       // only the interval changed mid-replay: drawings and the eye are anchored to real time, so keep the same
       // window instead of snapping to the newest bars and stranding anything drawn outside it off to the left
-      const barChanged = prev.symbol === symbol && prev.barLabel !== barLabel && prev.length > 0
+      const barChanged = !sameInterval && prev.symbol === symbol && prev.length > 0
       const visible = barChanged ? c.chart.timeScale().getVisibleRange() : null
       c.candles.setData(candles.map(toBar))
-      if (barChanged && visible) c.chart.timeScale().setVisibleRange(visible)
+      // the new interval's history only reaches back so far (a fixed bar count per page): when the old window
+      // started earlier than that, the library can't show it and ends up in some in-between state, so show all
+      // of what loaded instead of either the unreachable window or the newest-bars fallback
+      if (barChanged && visible && (visible.from as UTCTimestamp) >= toChart(first))
+        c.chart.timeScale().setVisibleRange(visible)
+      else if (barChanged) c.chart.timeScale().setVisibleLogicalRange({ from: 0, to: candles.length + 4 })
       else if (prev.first !== first) c.setView(candles.length)
     }
     shown.current = { symbol, barLabel, first, length: candles.length }

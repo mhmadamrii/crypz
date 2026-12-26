@@ -25,7 +25,9 @@ const getCandles = (exchange: ExchangeId, symbol: string, bar: Bar, before?: num
     ? fetchForexCandles(symbol, bar, before)
     : DESKTOP
       ? fetchOkxCandles(symbol, bar, before)
-      : unwrap(api.market.candles.$get({ query: { exchange, symbol, bar, ...(before ? { before: String(before) } : {}) } }))
+      : unwrap(
+          api.market.candles.$get({ query: { exchange, symbol, bar, ...(before ? { before: String(before) } : {}) } }),
+        )
 
 // Every server read goes through these, so caching, polling and dedupe live in one place.
 
@@ -77,24 +79,42 @@ export const olderCandlesQuery = (exchange: ExchangeId, symbol: string, bar: Bar
 
 const REPLAY_CHUNK = 100 // bars per history-candles call
 
+/** How many bars of history load before the session start when nothing else is asked for. */
+export const DEFAULT_REPLAY_HISTORY = 2 * REPLAY_CHUNK
+
 /**
- * Candles for a replay starting at `from` (ms). Page 0 is ~200 bars of context ending on the start bar plus the
- * first chunk after it; later pages walk forward one chunk at a time. Closed candles never change.
+ * Candles for a replay starting at `from` (ms). Page 0 is `historyBars` of context ending on the start bar plus
+ * the first chunk after it; later pages walk forward one chunk at a time. Closed candles never change.
  */
-export const replayCandlesQuery = (exchange: ExchangeId, symbol: string, bar: Bar, from: number) =>
+export const replayCandlesQuery = (
+  exchange: ExchangeId,
+  symbol: string,
+  bar: Bar,
+  from: number,
+  historyBars = DEFAULT_REPLAY_HISTORY,
+) =>
   infiniteQueryOptions({
-    queryKey: ['replay', exchange, symbol, bar, from],
+    queryKey: ['replay', exchange, symbol, bar, from, historyBars],
     queryFn: async ({ pageParam }): Promise<Candle[]> => {
       const get = (before: number) => getCandles(exchange, symbol, bar, before)
       if (pageParam !== null) return get(pageParam)
       const recent = await get(from + 1)
-      const [older, ahead] = await Promise.all([
-        recent.length ? get(recent[0].time) : [],
-        // step from the last candle's open, not from `from`: `from` sits mid-bar, and the exchange returns the
-        // 100 bars before the cut, so an unaligned cut would skip the first bar after the context
-        get((recent.at(-1)?.time ?? from) + (REPLAY_CHUNK + 1) * BAR_MS[bar]),
-      ])
-      return [...older, ...recent, ...ahead.filter((k) => k.time > from)]
+      // step from the last candle's open, not from `from`: `from` sits mid-bar, and the exchange returns the
+      // 100 bars before the cut, so an unaligned cut would skip the first bar after the context
+      const aheadPromise = get((recent.at(-1)?.time ?? from) + (REPLAY_CHUNK + 1) * BAR_MS[bar])
+      // walk further back a chunk at a time (the exchange caps one call at 100 bars) until there is enough
+      // history before the session start, or the exchange has nothing older left
+      let history = recent
+      let cursor = recent[0]?.time
+      while (history.length < historyBars && cursor !== undefined) {
+        const chunk = await get(cursor)
+        if (!chunk.length) break
+        history = [...chunk, ...history]
+        cursor = chunk[0].time
+      }
+      if (history.length > historyBars) history = history.slice(history.length - historyBars)
+      const ahead = await aheadPromise
+      return [...history, ...ahead.filter((k) => k.time > from)]
     },
     initialPageParam: null as number | null,
     getNextPageParam: (page) => {
