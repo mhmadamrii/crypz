@@ -103,6 +103,36 @@ export function ReplayPage({
     const clamped = Math.min(MAX_HISTORY, Math.max(MIN_HISTORY, n))
     set({ hist: clamped === DEFAULT_REPLAY_HISTORY ? undefined : String(clamped) })
   }
+  // the field shows exactly what was typed; only once typing pauses does it clamp and refetch, so a value like
+  // 500 isn't stomped back to the 100 minimum after its first keystroke. The pending commit reads the typed text
+  // from a ref, not component state: a plain closure over `histText` would still see whatever it was when that
+  // particular keystroke's timer was scheduled, not what was typed after, since React hasn't re-rendered yet.
+  const [histText, setHistText] = useState(String(historyBars))
+  const histTextRef = useRef(histText)
+  const histTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const histEditing = useRef(false)
+  if (!histEditing.current && histText !== String(historyBars)) setHistText(String(historyBars))
+  useEffect(
+    () => () => {
+      if (histTimer.current) clearTimeout(histTimer.current)
+    },
+    [],
+  )
+  const commitHistory = () => {
+    histEditing.current = false
+    if (histTimer.current) clearTimeout(histTimer.current)
+    const text = histTextRef.current
+    const n = Number(text)
+    if (text.trim() && Number.isFinite(n)) onHistoryBars(n)
+    else setHistText(String(historyBars))
+  }
+  const onHistoryInput = (v: string) => {
+    histEditing.current = true
+    histTextRef.current = v
+    setHistText(v)
+    if (histTimer.current) clearTimeout(histTimer.current)
+    histTimer.current = setTimeout(commitHistory, 600)
+  }
 
   const shuffle = () => {
     // anywhere from two years back to two weeks ago, on the hour
@@ -141,8 +171,10 @@ export function ReplayPage({
             min={MIN_HISTORY}
             max={MAX_HISTORY}
             step={100}
-            value={historyBars}
-            onChange={(e) => e.target.value && onHistoryBars(Number(e.target.value))}
+            value={histText}
+            onChange={(e) => onHistoryInput(e.target.value)}
+            onBlur={commitHistory}
+            onKeyDown={(e) => e.key === 'Enter' && commitHistory()}
             className="h-8 w-20 px-2 num text-xs"
             aria-label="Candles of history loaded before the session start"
             title="How many candles load before the session start"

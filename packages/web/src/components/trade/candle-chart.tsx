@@ -226,8 +226,11 @@ export function CandleChart({ exchange, symbol, bar, positions = [], focus, clas
       c.candles.setData(candles.map(toBar))
       if (barChanged) {
         c.chart.applyOptions({ timeScale: { timeVisible: BAR_MS[bar] < BAR_MS['1D'] } })
-        if (visible) ts.setVisibleRange(visible)
-        else ts.setVisibleLogicalRange({ from: Math.max(0, candles.length - 140), to: candles.length + 4 })
+        // the new interval's loaded history only reaches back so far: when the old window started earlier than
+        // that, the library can't show it and ends up in some in-between state, so show all of what loaded
+        // instead of either the unreachable window or the newest-bars fallback
+        if (visible && (visible.from as UTCTimestamp) >= toChart(first)) ts.setVisibleRange(visible)
+        else ts.setVisibleLogicalRange({ from: 0, to: candles.length + 4 })
         setHovered(null)
       } else if (prev.key !== key) {
         c.chart.applyOptions({ timeScale: { timeVisible: BAR_MS[bar] < BAR_MS['1D'] } })

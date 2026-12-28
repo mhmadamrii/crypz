@@ -53,6 +53,17 @@ export function createMapper(
     return c[i].time + (l - i) * (c[i + 1].time - c[i].time)
   }
   const ts = chart.timeScale()
+  // the library's own logicalToCoordinate refuses a fractional logical index (it returns 0, not an interpolated
+  // pixel): a drawing's real time rarely lands on an exact bar boundary of whatever timeframe is showing now, so
+  // interpolate between the two neighbouring whole bars ourselves, the same way the library spaces bars linearly
+  const indexToCoordinate = (l: number) => {
+    const lo = Math.floor(l)
+    const hi = Math.ceil(l)
+    if (lo === hi) return ts.logicalToCoordinate(lo as Logical)
+    const xLo = ts.logicalToCoordinate(lo as Logical)
+    const xHi = ts.logicalToCoordinate(hi as Logical)
+    return xLo === null || xHi === null ? null : xLo + (l - lo) * (xHi - xLo)
+  }
   /** The candles that opened between two times, both ends included. */
   const candlesIn = (t1: number, t2: number) => {
     const c = candles()
@@ -76,7 +87,7 @@ export function createMapper(
     },
     x: (time) => {
       const l = toLogical(time)
-      return l === null ? null : ts.logicalToCoordinate(l as Logical)
+      return l === null ? null : indexToCoordinate(l)
     },
     y: (price) => series.priceToCoordinate(price),
     point: (x, y) => {
