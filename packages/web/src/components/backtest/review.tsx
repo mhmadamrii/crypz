@@ -1,10 +1,11 @@
-import { useMemo, type KeyboardEvent } from 'react'
+import { useMemo, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LoaderCircle, Rows3, X } from 'lucide-react'
 import { BAR_MS } from '@crypz/exchanges'
 import { PageHeader } from '@/components/app/page-header'
 import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   CANDLE_COUNTS,
@@ -19,6 +20,7 @@ import {
   type ReviewTrade,
   type Show,
 } from '@/lib/backtest/review'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { fmtDate, fmtDuration, fmtPrice, fmtSigned, tone } from '@/lib/format'
 import { MARKET_EXCHANGE, MARKET_EXCHANGE_NAME } from '@/lib/market'
 import { backtestCandlesQuery } from '@/lib/queries'
@@ -41,6 +43,8 @@ const exitLabel = (t: ReviewTrade) => (t.after ? 'SL→TP' : EXIT[t.reason])
 export function Review({ search, onSearch }: { search: ReviewSearch; onSearch: (patch: ReviewSearch) => void }) {
   const data = useQuery(dataQuery)
   const { entry = DEFAULT_TRIGGER, show = 'all', tf = '1m', n = 200 } = search
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const phone = useIsMobile()
 
   const all = useMemo(() => data.data?.triggers.find((t) => t.key === entry)?.trades ?? [], [data.data, entry])
   const list = useMemo(() => all.filter((t) => matches(t, show)), [all, show])
@@ -53,6 +57,7 @@ export function Review({ search, onSearch }: { search: ReviewSearch; onSearch: (
     const next = list[(i + list.length) % list.length]
     if (next) onSearch({ at: next.time })
   }
+  // also reaches the drawer: React sends its key events up through the portal
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
     e.preventDefault()
@@ -86,7 +91,7 @@ export function Review({ search, onSearch }: { search: ReviewSearch; onSearch: (
         </Select>
       </PageHeader>
 
-      <main className="flex flex-col gap-6 px-4 py-6 sm:px-8" onKeyDown={onKeyDown}>
+      <main className="flex flex-col gap-3 px-4 py-4 sm:px-8" onKeyDown={onKeyDown}>
         {data.isError ? (
           <p className="text-sm text-down">Could not load the backtest trades: {data.error.message}</p>
         ) : !data.data ? (
@@ -95,98 +100,105 @@ export function Review({ search, onSearch }: { search: ReviewSearch; onSearch: (
           </p>
         ) : (
           <>
-            <section aria-label="Summary" className="flex flex-col gap-2">
-              <dl className="grid grid-cols-2 gap-px border border-border bg-border md:grid-cols-5">
-                {stats.map(([label, value, color]) => (
-                  <div key={label} className="bg-background px-4 py-3 last:col-span-2 md:last:col-span-1">
-                    <dt className="label">{label}</dt>
-                    <dd className={cn('num text-2xl font-medium', color)}>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="text-xs text-muted-foreground">
-                {data.data.symbol}, {data.data.from} to {data.data.to}. A simulation, not orders you placed.
-              </p>
-            </section>
+            <dl aria-label="Summary" className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+              {stats.map(([label, value, color]) => (
+                <div key={label} className="flex items-baseline gap-2">
+                  <dt className="label">{label}</dt>
+                  <dd className={cn('num text-base font-medium', color)}>{value}</dd>
+                </div>
+              ))}
+            </dl>
 
-            <section aria-label="Every trade" className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <Segmented
-                  label="Show"
-                  options={SHOWS}
-                  value={show}
-                  format={(s) => SHOW_LABELS[s]}
-                  onChange={(s) => onSearch({ show: s })}
-                />
-                <p className="label">Filled = won · hollow = lost · dot = stopped before reaching TP</p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="icon-sm" aria-label="Previous trade" onClick={() => pick(index - 1)}>
+                  <ChevronLeft />
+                </Button>
+                <span className="num text-[13px]">
+                  {index + 1} / {list.length}
+                </span>
+                <Button variant="outline" size="icon-sm" aria-label="Next trade" onClick={() => pick(index + 1)}>
+                  <ChevronRight />
+                </Button>
               </div>
-              <div className="flex flex-wrap gap-[3px]">
-                {list.map((t, i) => (
-                  <button
-                    key={t.time}
-                    type="button"
-                    tabIndex={-1}
-                    title={`${fmtDate(t.time)} · ${t.dir} · ${fmtSigned(t.r)}R`}
-                    aria-label={`Trade ${i + 1}, ${fmtSigned(t.r)}R`}
-                    aria-current={i === index}
-                    onClick={() => pick(i)}
-                    className={cn(
-                      'grid size-3.5 place-items-center border border-foreground/60 aria-current:outline-2 aria-current:outline-offset-1 aria-current:outline-foreground',
-                      t.r > 0 && 'border-foreground bg-foreground',
-                    )}
-                  >
-                    {t.after && <i aria-hidden className="size-1 bg-foreground" />}
-                  </button>
-                ))}
+              <Segmented label="Timeframe" options={REVIEW_BARS} value={tf} onChange={(v) => onSearch({ tf: v })} />
+              <div className="flex items-center gap-2">
+                <span className="label">Candles</span>
+                <Segmented label="Candles" options={CANDLE_COUNTS} value={n} onChange={(v) => onSearch({ n: v })} />
               </div>
-            </section>
+              <Button variant="outline" size="sm" className="ml-auto" onClick={() => setHistoryOpen(true)}>
+                <Rows3 /> History{show === 'all' ? '' : ` · ${SHOW_LABELS[show]}`}
+              </Button>
+            </div>
 
             {trade ? (
-              <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_23rem]">
-                <div className="flex min-w-0 flex-col gap-3">
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        aria-label="Previous trade"
-                        onClick={() => pick(index - 1)}
-                      >
-                        <ChevronLeft />
-                      </Button>
-                      <span className="num text-[13px]">
-                        {index + 1} / {list.length}
-                      </span>
-                      <Button variant="outline" size="icon-sm" aria-label="Next trade" onClick={() => pick(index + 1)}>
-                        <ChevronRight />
-                      </Button>
-                    </div>
-                    <Segmented
-                      label="Timeframe"
-                      options={REVIEW_BARS}
-                      value={tf}
-                      onChange={(v) => onSearch({ tf: v })}
-                    />
-                    <div className="flex items-center gap-2">
-                      <span className="label">Candles</span>
-                      <Segmented
-                        label="Candles"
-                        options={CANDLE_COUNTS}
-                        value={n}
-                        onChange={(v) => onSearch({ n: v })}
-                      />
-                    </div>
-                  </div>
-                  <Candles symbol={data.data.symbol} trade={trade} bar={tf} count={n} />
-                  <Facts trade={trade} />
-                </div>
-                <History list={list} index={index} onPick={pick} />
-              </div>
+              <>
+                <Candles symbol={data.data.symbol} trade={trade} bar={tf} count={n} />
+                <Facts trade={trade} />
+              </>
             ) : (
               <p className="border border-border px-4 py-10 text-center text-sm text-muted-foreground">
-                No {SHOW_LABELS[show]} trades for this entry model. Pick another filter.
+                No {SHOW_LABELS[show]} trades for this entry model. Open History and pick another filter.
               </p>
             )}
+            <p className="text-xs text-muted-foreground">
+              {data.data.symbol}, {data.data.from} to {data.data.to}. A simulation, not orders you placed.
+            </p>
+
+            <Drawer open={historyOpen} onOpenChange={setHistoryOpen} direction={phone ? 'bottom' : 'right'}>
+              <DrawerContent className="data-[vaul-drawer-direction=bottom]:h-[80dvh] data-[vaul-drawer-direction=right]:w-full data-[vaul-drawer-direction=right]:sm:max-w-md">
+                <div className="flex items-center justify-between gap-4 px-4 pt-4">
+                  <DrawerTitle>Entry history</DrawerTitle>
+                  <DrawerClose asChild>
+                    <Button variant="ghost" size="icon-sm" aria-label="Close history">
+                      <X />
+                    </Button>
+                  </DrawerClose>
+                </div>
+                <DrawerDescription className="px-4 label">
+                  Filled = won · hollow = lost · dot = stopped before reaching TP
+                </DrawerDescription>
+                <div className="flex flex-col gap-3 p-4">
+                  <Segmented
+                    label="Show"
+                    options={SHOWS}
+                    value={show}
+                    format={(s) => SHOW_LABELS[s]}
+                    onChange={(s) => onSearch({ show: s })}
+                  />
+                  <div className="flex max-h-32 flex-wrap gap-[3px] overflow-y-auto p-0.5">
+                    {list.map((t, i) => (
+                      <button
+                        key={t.time}
+                        type="button"
+                        tabIndex={-1}
+                        title={`${fmtDate(t.time)} · ${t.dir} · ${fmtSigned(t.r)}R`}
+                        aria-label={`Trade ${i + 1}, ${fmtSigned(t.r)}R`}
+                        aria-current={i === index}
+                        onClick={() => {
+                          pick(i)
+                          setHistoryOpen(false)
+                        }}
+                        className={cn(
+                          'grid size-3.5 place-items-center border border-foreground/60 aria-current:outline-2 aria-current:outline-offset-1 aria-current:outline-foreground',
+                          t.r > 0 && 'border-foreground bg-foreground',
+                        )}
+                      >
+                        {t.after && <i aria-hidden className="size-1 bg-foreground" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <History
+                  list={list}
+                  index={index}
+                  onPick={(i) => {
+                    pick(i)
+                    setHistoryOpen(false)
+                  }}
+                />
+              </DrawerContent>
+            </Drawer>
           </>
         )}
       </main>
@@ -198,7 +210,7 @@ function Candles({ symbol, trade, bar, count }: { symbol: string; trade: ReviewT
   const { from, to } = windowOf(trade.time, BAR_MS[bar], count)
   const candles = useQuery(backtestCandlesQuery(MARKET_EXCHANGE, symbol, bar, from, to))
   return (
-    <div className="h-[26rem] border border-border sm:h-[34rem]">
+    <div className="h-[calc(100dvh-12rem)] min-h-[26rem] border border-border">
       {candles.data?.length ? (
         <TradeChart key={`${trade.time}:${bar}:${count}`} candles={candles.data} trade={trade} bar={bar} />
       ) : (
@@ -271,7 +283,7 @@ function reveal(row: HTMLElement | null) {
 function History({ list, index, onPick }: { list: ReviewTrade[]; index: number; onPick: (i: number) => void }) {
   const columns = 'grid grid-cols-[1.75rem_minmax(0,1fr)_2.75rem_3rem_3rem] items-center gap-2 px-3'
   return (
-    <section aria-label="Entry history" className="flex min-w-0 flex-col self-start border border-border">
+    <section aria-label="Trades" className="flex min-h-0 flex-1 flex-col border-t border-border">
       <div className={cn(columns, 'border-b border-border py-2 label')}>
         <span>#</span>
         <span>Opened</span>
@@ -279,7 +291,7 @@ function History({ list, index, onPick }: { list: ReviewTrade[]; index: number; 
         <span>Exit</span>
         <span className="text-right">Net R</span>
       </div>
-      <div className="max-h-96 overflow-y-auto xl:max-h-[42rem]">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <ol>
           {/* newest first */}
           {list
