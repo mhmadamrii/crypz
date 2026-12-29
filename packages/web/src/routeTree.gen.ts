@@ -16,6 +16,7 @@ import { Route as mainPositionsRouteImport } from './routes/(main)/positions'
 import { Route as publicIndexRouteImport } from './routes/(public)/index'
 import { Route as publicLoginRouteImport } from './routes/(public)/login'
 import { Route as mainaccountExchangeRouteRouteImport } from './routes/(main)/(account)/$exchange/route'
+import { Route as mainmarketBacktestRouteImport } from './routes/(main)/(market)/backtest'
 import { Route as mainmarketBotsRouteImport } from './routes/(main)/(market)/bots'
 import { Route as mainmarketIntelligenceRouteImport } from './routes/(main)/(market)/intelligence'
 import { Route as mainmarketNewsRouteImport } from './routes/(main)/(market)/news'
@@ -62,6 +63,11 @@ const mainaccountExchangeRouteRoute =
     path: '/$exchange',
     getParentRoute: () => mainRouteRoute,
   } as any)
+const mainmarketBacktestRoute = mainmarketBacktestRouteImport.update({
+  id: '/(market)/backtest',
+  path: '/backtest',
+  getParentRoute: () => mainRouteRoute,
+} as any)
 const mainmarketBotsRoute = mainmarketBotsRouteImport.update({
   id: '/(market)/bots',
   path: '/bots',
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof publicLoginRoute
   '/': typeof publicIndexRoute
   '/$exchange': typeof mainaccountExchangeRouteRouteWithChildren
+  '/backtest': typeof mainmarketBacktestRoute
   '/bots': typeof mainmarketBotsRoute
   '/intelligence': typeof mainmarketIntelligenceRoute
   '/news': typeof mainmarketNewsRoute
@@ -144,6 +151,7 @@ export interface FileRoutesByTo {
   '/login': typeof publicLoginRoute
   '/': typeof publicIndexRoute
   '/$exchange': typeof mainaccountExchangeRouteRouteWithChildren
+  '/backtest': typeof mainmarketBacktestRoute
   '/bots': typeof mainmarketBotsRoute
   '/intelligence': typeof mainmarketIntelligenceRoute
   '/news': typeof mainmarketNewsRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/(public)/login': typeof publicLoginRoute
   '/(public)/': typeof publicIndexRoute
   '/(main)/(account)/$exchange': typeof mainaccountExchangeRouteRouteWithChildren
+  '/(main)/(market)/backtest': typeof mainmarketBacktestRoute
   '/(main)/(market)/bots': typeof mainmarketBotsRoute
   '/(main)/(market)/intelligence': typeof mainmarketIntelligenceRoute
   '/(main)/(market)/news': typeof mainmarketNewsRoute
@@ -185,6 +194,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/'
     | '/$exchange'
+    | '/backtest'
     | '/bots'
     | '/intelligence'
     | '/news'
@@ -203,6 +213,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/'
     | '/$exchange'
+    | '/backtest'
     | '/bots'
     | '/intelligence'
     | '/news'
@@ -223,6 +234,7 @@ export interface FileRouteTypes {
     | '/(public)/login'
     | '/(public)/'
     | '/(main)/(account)/$exchange'
+    | '/(main)/(market)/backtest'
     | '/(main)/(market)/bots'
     | '/(main)/(market)/intelligence'
     | '/(main)/(market)/news'
@@ -290,6 +302,13 @@ declare module '@tanstack/react-router' {
       path: '/$exchange'
       fullPath: '/$exchange'
       preLoaderRoute: typeof mainaccountExchangeRouteRouteImport
+      parentRoute: typeof mainRouteRoute
+    }
+    '/(main)/(market)/backtest': {
+      id: '/(main)/(market)/backtest'
+      path: '/backtest'
+      fullPath: '/backtest'
+      preLoaderRoute: typeof mainmarketBacktestRouteImport
       parentRoute: typeof mainRouteRoute
     }
     '/(main)/(market)/bots': {
@@ -392,6 +411,7 @@ interface mainRouteRouteChildren {
   mainDashboardRoute: typeof mainDashboardRoute
   mainPositionsRoute: typeof mainPositionsRoute
   mainaccountExchangeRouteRoute: typeof mainaccountExchangeRouteRouteWithChildren
+  mainmarketBacktestRoute: typeof mainmarketBacktestRoute
   mainmarketBotsRoute: typeof mainmarketBotsRoute
   mainmarketIntelligenceRoute: typeof mainmarketIntelligenceRoute
   mainmarketNewsRoute: typeof mainmarketNewsRoute
@@ -405,6 +425,7 @@ const mainRouteRouteChildren: mainRouteRouteChildren = {
   mainDashboardRoute: mainDashboardRoute,
   mainPositionsRoute: mainPositionsRoute,
   mainaccountExchangeRouteRoute: mainaccountExchangeRouteRouteWithChildren,
+  mainmarketBacktestRoute: mainmarketBacktestRoute,
   mainmarketBotsRoute: mainmarketBotsRoute,
   mainmarketIntelligenceRoute: mainmarketIntelligenceRoute,
   mainmarketNewsRoute: mainmarketNewsRoute,

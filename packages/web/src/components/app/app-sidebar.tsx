@@ -21,6 +21,7 @@ import {
   Radar,
   Rows3,
   Calculator,
+  History,
   LayoutDashboard,
   Rewind,
   ShieldAlert,
@@ -55,7 +56,7 @@ import {
 type MarketItem = {
   label: string
   icon: LucideIcon
-  to: '/workspace' | '/intelligence' | '/trade' | '/trade/replay' | '/news'
+  to: '/workspace' | '/intelligence' | '/trade' | '/trade/replay' | '/backtest' | '/news'
 }
 type AccountItem = { label: string; icon: LucideIcon; to: '/$exchange/overview' | '/$exchange/positions' }
 type SoonItem = { label: string; icon: LucideIcon; soon: true }
@@ -66,6 +67,7 @@ const MARKET: (MarketItem | SoonItem)[] = [
   { label: 'Intelligence', icon: Radar, to: '/intelligence' },
   { label: 'Trade', icon: CandlestickChart, to: '/trade' },
   { label: 'Replay', icon: Rewind, to: '/trade/replay' },
+  { label: 'Backtest', icon: History, to: '/backtest' },
   { label: 'News', icon: Newspaper, to: '/news' },
 ]
 const ACCOUNT: (AccountItem | SoonItem)[] = [

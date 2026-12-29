@@ -130,3 +130,23 @@ export function simulate(signals: Signal[], bars: Bar[], rules: Rules, costs: Co
   }
   return trades
 }
+
+/**
+ * After a stop: did price still reach the target within a day, and how wide would the stop have had to be to get
+ * there (in multiples of the one used)? Null when it never got there. The stop minute itself cannot count as
+ * reaching the target: which came first is unknown.
+ */
+export function afterStop(bars: Bar[], t: Pick<Trade, 'dir' | 'entry' | 'stop' | 'target' | 'exitTime'>) {
+  const sign = t.dir === 'long' ? 1 : -1
+  const risk = sign * (t.entry - t.stop)
+  const i0 = firstAtOrAfter(bars, t.exitTime)
+  let worst = 0
+  for (let i = i0; i < bars.length && bars[i].t - t.exitTime <= 24 * 60 * MINUTE; i++) {
+    const b = bars[i]
+    if (i > i0 && b.t - bars[i - 1].t > GAP) break
+    worst = Math.max(worst, (sign * (t.entry - (sign > 0 ? b.l : b.h))) / risk)
+    if (i > i0 && (sign > 0 ? b.h >= t.target : b.l <= t.target))
+      return { minutes: (b.t - t.exitTime) / MINUTE, room: worst }
+  }
+  return null
+}

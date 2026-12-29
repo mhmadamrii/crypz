@@ -16,7 +16,8 @@
     "backtest": "pnpm --filter @crypz/backtest backtest",
     "db:generate": "pnpm --filter @crypz/db generate",
     "dev:desktop": "pnpm --filter web exec tauri dev",
-    "build:desktop": "pnpm --filter web exec tauri build"
+    "build:desktop": "pnpm --filter web exec tauri build",
+    "screen": "pnpm --filter @crypz/screener screen"
   },
   "packageManager": "pnpm@12.11.2",
   "devDependencies": {

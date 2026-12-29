@@ -6,3 +6,4 @@ dist
 pnpm-lock.yaml
 **/routeTree.gen.ts
 packages/db/src/generated
+packages/web/src/lib/backtest/sd-trades.json

@@ -225,6 +225,15 @@ importers:
 
   packages/exchanges: {}
 
+  packages/screener:
+    devDependencies:
+      '@types/bun':
+        specifier: ^1.4.3
+        version: 1.4.3
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   packages/web:
     dependencies:
       '@crypz/api':

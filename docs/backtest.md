@@ -54,3 +54,16 @@ A limit order resting `frac` of the way from the next open to the stop, filled o
 `bun src/event.ts discover` then `confirm <key>...`. Signed move from the next open to H minutes later for 242 patterns (footprint setups, column net flow, every UTC hour, three sessions' drift / first hour / follow the previous session / break the previous range), day-clustered t, Benjamini-Hochberg q, candidates need q < 0.10 and both halves agreeing, then replication on data discovery never loaded.
 
 First run (BTC Jan-Oct): 12 patterns at |t| 2+ against 11 expected by luck. Sessions and hours: nothing. One lead survived discovery, fading stacked-imbalance breakouts on 60m columns (-35 bps over 4h, n~100), but ETH does not replicate it and BTC Nov-Dec has 11 events. Not an edge yet.
+
+## Supply and demand with lower-timeframe confirmation (`sd.ts`, `pnpm --filter @crypz/backtest sd`)
+
+The run also writes `out/sd-chart.html`: every CHoCH trade on 1m or 15m candles with its zone, entry, stop and target.
+
+15m trend (HH + HL) and demand/supply order block, first retest, target the nearest open 1h fair value gap, entry on a lower-timeframe trigger. Rules and the holdout selection rule are fixed in the headers of `sd.ts` and `sd-run.ts`.
+
+First run (BTC Jan–Oct, 128 setups): no trigger is positive after costs in both halves, so the holdout (BTC Nov–Dec, ETH) stays closed.
+
+- Entry quality with the target ignored: a resting order at the zone reaches 1R/2R/3R before its stop 50/31/21% of the time, random entries with the same stops 50/34/25%. The 1m change of character entries are lower still (37/26/16%, n 73).
+- Median cost is about 0.4R a trade, because lower-timeframe stops are around 25 bps.
+- Earlier triggers (volume burst, swing 2) are not better than later ones; at a 1m CHoCH only ~16% of the move to target is gone.
+- Order-flow splits at entry rest on 4–8 validation trades per side: not usable yet. Buying delta on the turn pointed the same way in both halves and is the one worth re-testing on more data.
