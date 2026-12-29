@@ -4,11 +4,14 @@ import type { Bar, Candle } from './types'
 // closely, and its public klines need no key and answer cross-origin, so the browser reads them directly.
 // They are USDT-quoted proxies, not interbank prices, and the history is shallow for the newer pairs.
 
-export const FOREX_PAIRS = ['EUR-USDT', 'GBP-USDT', 'AUD-USDT'] as const
+export const FOREX_PAIRS = ['XAU-USDT', 'EUR-USDT', 'GBP-USDT', 'AUD-USDT'] as const
 
 export const isForex = (symbol: string) => (FOREX_PAIRS as readonly string[]).includes(symbol)
 
 const BASE_URL = 'https://api.binance.com'
+
+// Binance has no XAUUSDT: XAUT (Tether Gold, 1 token = 1 troy oz) is the closest spot proxy.
+const BINANCE_SYMBOL: Record<string, string> = { 'XAU-USDT': 'XAUTUSDT' }
 
 // Binance spells the same intervals in lower case; 2D and 3M do not exist there.
 const binanceBar = (bar: Bar): string => {
@@ -28,7 +31,7 @@ export async function fetchForexCandles(
 ): Promise<Candle[]> {
   if (!isForex(symbol)) throw new Error(`${symbol} is not a forex pair`)
   const params = new URLSearchParams({
-    symbol: symbol.replace('-', ''),
+    symbol: BINANCE_SYMBOL[symbol] ?? symbol.replace('-', ''),
     interval: binanceBar(bar),
     limit: before ? '100' : '300',
     ...(before ? { endTime: String(before - 1) } : {}),
