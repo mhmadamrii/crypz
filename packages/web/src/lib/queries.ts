@@ -80,7 +80,7 @@ export const olderCandlesQuery = (exchange: ExchangeId, symbol: string, bar: Bar
 const REPLAY_CHUNK = 100 // bars per history-candles call
 
 /** How many bars of history load before the session start when nothing else is asked for. */
-export const DEFAULT_REPLAY_HISTORY = 2 * REPLAY_CHUNK
+export const DEFAULT_REPLAY_HISTORY = 5 * REPLAY_CHUNK
 
 /**
  * Candles for a replay starting at `from` (ms). Page 0 is `historyBars` of context ending on the start bar plus

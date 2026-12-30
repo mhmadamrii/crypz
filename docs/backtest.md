@@ -57,7 +57,7 @@ First run (BTC Jan-Oct): 12 patterns at |t| 2+ against 11 expected by luck. Sess
 
 ## Supply and demand with lower-timeframe confirmation (`sd.ts`, `pnpm --filter @crypz/backtest sd`)
 
-The run also writes `out/sd-chart.html`: every CHoCH trade on 1m or 15m candles with its zone, entry, stop and target.
+The run also writes `sd-trades.json` for the web app's `/backtest` page: each trade on real candles with its zone, entry, stop and target.
 
 15m trend (HH + HL) and demand/supply order block, first retest, target the nearest open 1h fair value gap, entry on a lower-timeframe trigger. Rules and the holdout selection rule are fixed in the headers of `sd.ts` and `sd-run.ts`.
 
@@ -67,3 +67,17 @@ First run (BTC Jan–Oct, 128 setups): no trigger is positive after costs in bot
 - Median cost is about 0.4R a trade, because lower-timeframe stops are around 25 bps.
 - Earlier triggers (volume burst, swing 2) are not better than later ones; at a 1m CHoCH only ~16% of the move to target is gone.
 - Order-flow splits at entry rest on 4–8 validation trades per side: not usable yet. Buying delta on the turn pointed the same way in both halves and is the one worth re-testing on more data.
+
+### Fixed 2.5R, impulsive CHoCH and equal highs/lows (second run)
+
+Every trade targets 2.5 × its stop, and is taken only if the 1h gap is at least that far. Two additions:
+
+- **Impulsive CHoCH**: the breaking candle closes beyond the level with a body of at least 60% of its range and a range at least 1.2 × the average of the 14 before it, and the next candle closes beyond the level too. Entry waits for that second close.
+- **Equal highs/lows are a caution, not an entry.** Each trade is tagged, on the 15m chart at decision time, with pools _ahead_ (equal highs between a long's entry and take-profit) and _behind_ (equal lows under the entry, within an ATR of the stop); mirrored for shorts. Pools use swing 3 / tolerance 0.2 ATR.
+
+Results (BTC Jan–Oct; no trigger is positive after costs in both halves, so the holdout is still closed):
+
+- Before costs results sit around zero (break-even at 2.5R is a 29% hit rate).
+- Impulsive CHoCH halves the trade count and has no consistent effect: net R per trade goes -0.62 → -0.52 (1m swing 3), -0.23 → -0.74 (3m swing 3), -0.86 → -1.05 (retest). Its best case, 1m swing 5, is 18 train and 4 validation trades.
+- Pools ahead are rare (1–6 trades a trigger) and nearly all of those trades lost. The direction matches the hunch, but the triggers share the same setups and 0 wins in 4–5 trades is within chance at this hit rate. Skipping them does not turn a trigger with 50+ trades positive.
+- Pools behind the stop did not hurt: those trades did better than the rest (limit at zone: 18 trades, 44% won, +0.20R). Too few to act on either way.

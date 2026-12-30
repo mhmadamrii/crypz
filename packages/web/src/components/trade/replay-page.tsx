@@ -322,7 +322,7 @@ function ReplaySession({
   const ended = !candles[cursor + 1] && !q.hasNextPage && q.isSuccess
 
   const [playing, setPlaying] = useState(false)
-  const [speed, setSpeed] = useState(2)
+  const [speed, setSpeed] = useState(10)
   const [stop, setStop] = useState('')
   const [target, setTarget] = useState('')
   const [error, setError] = useState<string | null>(null)

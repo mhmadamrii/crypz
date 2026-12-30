@@ -1,6 +1,7 @@
 import type { Candle } from '../../exchanges/src/types'
 import { absorptionsOf, imbalancesOf, type Column } from '../../web/src/lib/footprint'
 import { findGaps } from '../../web/src/lib/indicators/fvg'
+import { findLiquidity, isPool } from '../../web/src/lib/indicators/liquidity'
 import { findZones } from '../../web/src/lib/indicators/order-blocks'
 import { marketStructure } from '../../web/src/lib/indicators/structure'
 
@@ -26,6 +27,11 @@ const EXPIRY = 3 * 24 * 60 * MIN
 const WINDOW = 120 * MIN
 /** Stop buffer beyond the low or zone, in 15m ATRs. */
 const BUFFER = 0.1
+/** Equal highs and lows: the chart's loosest settings (at its defaults, 5 and 0.1 ATR, pools are too rare to test). */
+const POOLS = { tolerance: 0.2, swing: 3 }
+/** An impulsive break: the body's share of the candle, and the candle's range against the 14 before it. */
+const BODY = 0.6
+const RANGE = 1.2
 
 export type Setup = {
   /** Index of the one-minute column that first traded back into the zone. */
@@ -184,6 +190,63 @@ export function findSetups(m1: Column[]): Setup[] {
   return out.sort((a, b) => a.touch - b.touch).filter((s, i, all) => s.touch !== all[i - 1]?.touch)
 }
 
+export type Pool = { price: number; start: number }
+/**
+ * The equal highs and lows a trade has to be careful of. They never make an entry; they are read once, when the
+ * order is decided.
+ *
+ *   ahead   equal highs between the entry and the take-profit: a place to get swept and turned back before it
+ *   behind  equal lows under the entry, no more than a 15m ATR beyond the stop: a run for them takes the stop
+ */
+export type Caution = { ahead: Pool | null; behind: Pool | null }
+
+export function cautionOf(m1: Column[]) {
+  const c15 = candlesOf(m1, MTF)
+  const pools = findLiquidity(c15, POOLS).levels.filter(isPool)
+
+  /** `target` is the take-profit the order goes out with, which may sit well short of the setup's 1h gap. */
+  return (setup: Setup, order: Order, target: number): Caution => {
+    // the last 15m candle closed by the decision, and the first minute after it
+    const i = countBefore(c15, (c) => c.time + MTF * MIN, order.time + 1) - 1
+    if (i < 0) return { ahead: null, behind: null }
+    const now = c15[i].time
+    const from = countBefore(m1, (c) => c.start, now + MTF * MIN)
+    const entry = order.limit ?? m1[order.seen - 1].close
+    const atr = setup.buffer / BUFFER
+
+    const resting = (side: 'high' | 'low'): Pool[] =>
+      pools.flatMap((l) => {
+        if (l.side !== side || l.formedAt > now || (l.takenAt !== null && l.takenAt <= now)) return []
+        // a pool's price moves as equals join it: only the ones already revealed count
+        const prices = l.swings.filter((s) => s.confirmedAt <= now).map((s) => s.price)
+        const price = side === 'high' ? Math.max(...prices) : Math.min(...prices)
+        for (let k = from; k < order.seen; k++) if (side === 'high' ? m1[k].high > price : m1[k].low < price) return []
+        return [{ price, start: l.start }]
+      })
+    const nearest = (xs: Pool[]) =>
+      xs.reduce<Pool | null>((a, b) => (!a || Math.abs(b.price - entry) < Math.abs(a.price - entry) ? b : a), null)
+
+    return {
+      ahead: nearest(resting('high').filter((p) => p.price > entry && p.price < target)),
+      behind: nearest(resting('low').filter((p) => p.price < entry && p.price >= order.stop - atr)),
+    }
+  }
+}
+
+/**
+ * A break made by a move, not a poke: a full-bodied up candle wider than usual closes beyond the level, and the
+ * next candle closes beyond it too.
+ */
+export function impulsive(candles: Candle[], i: number, level: number) {
+  const c = candles[i]
+  const next = candles[i + 1]
+  if (!next || i < 14) return false
+  let usual = 0
+  for (let k = i - 14; k < i; k++) usual += (candles[k].high - candles[k].low) / 14
+  const range = c.high - c.low
+  return c.close - c.open >= BODY * range && range >= RANGE * usual && c.close > level && next.close > level
+}
+
 export type Trigger =
   { kind: 'touch' } | { kind: 'choch' | 'retest'; ltf: number; swing: number } | { kind: 'burst' | 'absorb' }
 
@@ -229,8 +292,17 @@ function fives(m1: Column[], from: number, to: number) {
   return [...groups].map(([start, cols]) => merge(cols, start))
 }
 
-/** The order each setup places under a trigger, or nothing if the trigger never comes. */
-export function ordersOf(m1: Column[], setups: Setup[], t: Trigger, rowStep: number): { setup: Setup; order: Order }[] {
+/**
+ * The order each setup places under a trigger, or nothing if the trigger never comes. With `impulse`, a change of
+ * character counts only when `impulsive` says so, and the decision waits for the candle after it.
+ */
+export function ordersOf(
+  m1: Column[],
+  setups: Setup[],
+  t: Trigger,
+  rowStep: number,
+  impulse = false,
+): { setup: Setup; order: Order }[] {
   const ltf = 'ltf' in t ? candlesOf(m1, t.ltf) : null
   const chochs =
     'ltf' in t ? marketStructure(ltf!, t.swing).breaks.filter((b) => b.type === 'CHoCH' && b.dir === 'up') : []
@@ -255,9 +327,15 @@ export function ordersOf(m1: Column[], setups: Setup[], t: Trigger, rowStep: num
 
     if (t.kind === 'choch' || t.kind === 'retest') {
       const span = t.ltf * MIN
-      const b = chochs[countBefore(chochs, (x) => x.time + span, start + MIN + 1)]
-      if (!b || b.time + span - start > WINDOW) continue
-      const to = countBefore(m1, (c) => c.start, b.time + span)
+      let n = countBefore(chochs, (x) => x.time + span, start + MIN + 1)
+      // a break that was not a move is not a change of character: keep waiting for one that is
+      if (impulse) while (chochs[n] && !impulsive(ltf!, chochs[n].index, chochs[n].from.price)) n++
+      const b = chochs[n]
+      if (!b) continue
+      // the close that settles it
+      const done = (impulse ? ltf![b.index + 1].time : b.time) + span
+      if (done - start > WINDOW) continue
+      const to = countBefore(m1, (c) => c.start, done)
       if (failed(to)) continue
       const order = { ...market(to), level: b.from.price, levelTime: b.from.time }
       if (t.kind === 'retest') {

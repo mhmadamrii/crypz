@@ -50,7 +50,8 @@ export function attachTradeLayer(
       ctx.stroke()
       ctx.setLineDash([])
       ctx.fillStyle = color
-      ctx.fillText(text, x1 + 4, below ? at + 12 : at - 4)
+      // a level that began left of the window keeps its name in view
+      ctx.fillText(text, Math.max(0, x1) + 4, below ? at + 12 : at - 4)
     }
     ctx.font = `10px ${font}`
     ctx.lineWidth = 1
@@ -70,6 +71,12 @@ export function attachTradeLayer(
     }
     box(trade.time, end, trade.entry, trade.target, withAlpha(p.up, 0.13))
     box(trade.time, end, trade.entry, trade.stop, withAlpha(p.down, 0.2))
+    // highs are labelled above their line, lows under it
+    const pool = (at: ReviewTrade['ahead'], high: boolean) => {
+      if (at) level(at.start, end, at.price, p.fg, [1, 2], high ? 'Equal highs' : 'Equal lows', !high)
+    }
+    pool(trade.ahead, sign > 0)
+    pool(trade.behind, sign < 0)
     if (trade.level !== null && trade.levelTime !== null)
       level(trade.levelTime, trade.decided, trade.level, withAlpha(p.fg, 0.8), [3, 3], 'CHoCH')
     if (trade.after) {

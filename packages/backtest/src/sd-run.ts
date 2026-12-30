@@ -2,15 +2,29 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { okxDays, type Column } from '../../web/src/lib/footprint'
 import { loadColumns } from './data'
 import { runLimit, type MakerCosts } from './maker'
-import { featuresOf, findSetups, mirrorColumns, nameOf, ordersOf, TRIGGERS, type Features, type Trigger } from './sd'
+import {
+  cautionOf,
+  featuresOf,
+  findSetups,
+  mirrorColumns,
+  nameOf,
+  ordersOf,
+  TRIGGERS,
+  type Caution,
+  type Features,
+  type Trigger,
+} from './sd'
 import { afterStop, firstAtOrAfter, runOne, type Bar, type Rules, type Trade } from './sim'
 import { mean, rng, summarize } from './stats'
 import type { Dir } from './strategy'
 
-// Backtest of the supply and demand model in sd.ts.
+// Backtest of the supply and demand model in sd.ts. Every trade targets 2.5 times its stop distance, and needs the
+// 1h gap to be at least that far. Change-of-character triggers run twice: on any close beyond the level, and only on
+// an impulsive one with a second close. Each trade is tagged with the equal highs and lows to be careful of
+// (cautionOf in sd.ts), and results are split by the tag.
 //
 //   bun src/sd-run.ts                 BTC Jan 1 → Oct 31: train is Jan–Aug, validation Sep–Oct
-//   bun src/sd-run.ts holdout "choch 1m s3"
+//   bun src/sd-run.ts holdout "choch 1m s3" impulse
 //                                     BTC Nov 1 → Dec 20 and ETH Jun 24 → Dec 20, which the first run never loads
 //
 // Selection rule, fixed before the first run: a trigger goes to the holdout only with average R after costs above 0
@@ -24,8 +38,17 @@ const day = (d: string) => Date.parse(`${d}T12:00:00Z`)
 const costs: MakerCosts = { fee: 0.0005, slip: 0.0001, maker: 0.0002 }
 const free: MakerCosts = { fee: 0, slip: 0, maker: 0 }
 const rules = (rr: number): Rules => ({ rr, hold: 24 * 60, minRisk: 5, maxRisk: 300 })
-/** A target closer than the stop is not taken. */
-const MIN_RR = 1
+/** Target distance in stop distances. */
+const RR = 2.5
+/** How a change of character is confirmed. */
+const CONFIRMS = ['any', 'impulse'] as const
+type Confirm = (typeof CONFIRMS)[number]
+const CONFIRM_LABELS: Record<Confirm, string> = {
+  any: 'any close beyond the level',
+  impulse: 'impulsive break and a second close',
+}
+/** Only the change-of-character triggers differ under `impulse`. */
+const triggersFor = (confirm: Confirm) => TRIGGERS.filter((t) => confirm === 'any' || 'ltf' in t)
 
 const rowStepFor = (price: number, base: number) => {
   const x = price * 0.0002
@@ -45,6 +68,8 @@ type Marks = {
   decided: number
   level?: number
   levelTime?: number
+  /** Equal highs and lows to be careful of, as of the decision. */
+  caution: Caution
 }
 
 type Result = Trade & { gross: number; rr: number; reach: number; features: Features; marks: Marks }
@@ -53,18 +78,18 @@ function trade(
   bars: Bar[],
   dir: Dir,
   order: { time: number; stop: number; limit?: number; wait?: number },
-  target: number,
+  /** The 1h gap: the trade is taken only if the target fits in front of it. */
+  gap: number,
 ): Omit<Result, 'features' | 'marks'> | null {
   const first = bars[firstAtOrAfter(bars, order.time)]
   if (!first) return null
   const sign = dir === 'long' ? 1 : -1
   const { stop, limit, wait } = order
   const entry = limit ?? first.o * (1 + sign * costs.slip)
-  const rr = (sign * (target - entry)) / (sign * (entry - stop))
-  if (!(rr >= MIN_RR)) return null
+  if (!((sign * (gap - entry)) / (sign * (entry - stop)) >= RR)) return null
   const run = (c: MakerCosts) => {
-    if (limit === undefined) return runOne(bars, order.time, dir, stop, rules(rr), c)
-    const res = runLimit(bars, order.time, dir, stop, rules(rr), c, {
+    if (limit === undefined) return runOne(bars, order.time, dir, stop, rules(RR), c)
+    const res = runLimit(bars, order.time, dir, stop, rules(RR), c, {
       frac: (first.o - limit) / (first.o - stop),
       fill: 'through',
       wait: wait!,
@@ -73,7 +98,7 @@ function trade(
   }
   const net = run(costs)
   const gross = run(free)
-  return net && gross ? { ...net, gross: gross.r, rr, reach: reachOf(bars, net, limit !== undefined) } : null
+  return net && gross ? { ...net, gross: gross.r, rr: RR, reach: reachOf(bars, net, limit !== undefined) } : null
 }
 
 /** The furthest the trade went our way, in R, before the stop traded (within a day, whatever the target). */
@@ -105,47 +130,59 @@ async function market(symbol: string, warm: string, from: string, to: string) {
   console.log(
     `\n${symbol} ${from} → ${to}, ${bars.length.toLocaleString()} minutes, rows ${rowStep}, missing days ${missing.length}`,
   )
-  const results = new Map<string, Result[]>(TRIGGERS.map((t) => [nameOf(t), []]))
+  const results = new Map(
+    CONFIRMS.map((c) => [c, new Map<string, Result[]>(triggersFor(c).map((t) => [nameOf(t), []]))]),
+  )
   for (const dir of ['long', 'short'] as Dir[]) {
     const sign = dir === 'long' ? 1 : -1
     const m1: Column[] = dir === 'long' ? cols.get(1)! : mirrorColumns(cols.get(1)!)
     const setups = findSetups(m1).filter((s) => m1[s.touch].start >= since)
-    console.log(`  ${dir}: ${setups.length} setups (zone touched with a 1h gap as target)`)
-    for (const t of TRIGGERS as Trigger[]) {
-      for (const { setup, order } of ordersOf(m1, setups, t, rowStep)) {
-        const real = {
-          ...order,
-          stop: sign * order.stop,
-          limit: order.limit === undefined ? undefined : sign * order.limit,
+    console.log(`  ${dir}: ${setups.length} setups (zone touched with a 1h gap above)`)
+    const caution = cautionOf(m1)
+    const real = (p: Caution['ahead']) => p && { price: sign * p.price, start: p.start }
+    for (const confirm of CONFIRMS)
+      for (const t of triggersFor(confirm) as Trigger[]) {
+        for (const { setup, order } of ordersOf(m1, setups, t, rowStep, confirm === 'impulse')) {
+          const placed = {
+            ...order,
+            stop: sign * order.stop,
+            limit: order.limit === undefined ? undefined : sign * order.limit,
+          }
+          const r = trade(bars, dir, placed, sign * setup.target)
+          if (!r) continue
+          const { ahead, behind } = caution(setup, order, sign * r.target)
+          const marks: Marks = {
+            // a mirrored zone swaps its edges
+            zoneTop: sign > 0 ? setup.top : -setup.bottom,
+            zoneBottom: sign > 0 ? setup.bottom : -setup.top,
+            since: setup.since,
+            touched: m1[setup.touch].start,
+            decided: order.time,
+            level: order.level === undefined ? undefined : sign * order.level,
+            levelTime: order.levelTime,
+            caution: { ahead: real(ahead), behind: real(behind) },
+          }
+          results
+            .get(confirm)!
+            .get(nameOf(t))!
+            .push({ ...r, marks, features: featuresOf(m1, setup, order, rowStep) })
         }
-        const r = trade(bars, dir, real, sign * setup.target)
-        const marks: Marks = {
-          // a mirrored zone swaps its edges
-          zoneTop: sign > 0 ? setup.top : -setup.bottom,
-          zoneBottom: sign > 0 ? setup.bottom : -setup.top,
-          since: setup.since,
-          touched: m1[setup.touch].start,
-          decided: order.time,
-          level: order.level === undefined ? undefined : sign * order.level,
-          levelTime: order.levelTime,
-        }
-        if (r) results.get(nameOf(t))!.push({ ...r, marks, features: featuresOf(m1, setup, order, rowStep) })
       }
+  }
+  for (const byTrigger of results.values())
+    for (const [name, list] of byTrigger) {
+      let busy = 0
+      byTrigger.set(
+        name,
+        list
+          .sort((a, b) => a.time - b.time)
+          .filter((t) => {
+            if (t.time < busy) return false
+            busy = t.exitTime + 60_000
+            return true
+          }),
+      )
     }
-  }
-  for (const [name, list] of results) {
-    let busy = 0
-    results.set(
-      name,
-      list
-        .sort((a, b) => a.time - b.time)
-        .filter((t) => {
-          if (t.time < busy) return false
-          busy = t.exitTime + 60_000
-          return true
-        }),
-    )
-  }
   return { results, bars }
 }
 
@@ -164,16 +201,28 @@ const line = (ts: Result[]) =>
       }
     : { n: 0, 'win%': 0, 'gross R': '-', 'net R': '-' }
 
-function overview(title: string, results: Map<string, Result[]>) {
-  console.log(`\n${title}`)
+function overview(confirm: Confirm, train: Map<string, Result[]>, val: Map<string, Result[]>) {
+  console.log(
+    `\nChange of character: ${CONFIRM_LABELS[confirm]}. train Jan–Aug | val Sep–Oct; gross = before fees and slippage, net = after`,
+  )
   console.table(
-    [...results].map(([name, ts]) => ({
-      trigger: name,
-      ...line(ts),
-      'planned RR': median(ts.map((t) => t.rr)).toFixed(1),
-      'stop bps': Math.round(median(ts.map((t) => t.riskBps))),
-      'gone %': Math.round(median(ts.map((t) => t.features['move already gone at entry'])) * 100),
-    })),
+    [...train].map(([name, a]) => {
+      const b = val.get(name)!
+      const x = line(a)
+      const y = line(b)
+      return {
+        trigger: name,
+        'train n': x.n,
+        'train win%': x['win%'],
+        'train gross': x['gross R'],
+        'train net': x['net R'],
+        'val n': y.n,
+        'val win%': y['win%'],
+        'val gross': y['gross R'],
+        'val net': y['net R'],
+        'stop bps': Math.round(median([...a, ...b].map((t) => t.riskBps))),
+      }
+    }),
   )
 }
 
@@ -197,6 +246,38 @@ function reach(results: Map<string, Result[]>, bars: Bar[]) {
       const share = (k: number) => Math.round((ts.filter((t) => t.reach >= k).length / (ts.length || 1)) * 100)
       return { trigger, n: ts.length, '1R %': share(1), '2R %': share(2), '3R %': share(3) }
     }),
+  )
+}
+
+/** The same trades split by what was to be careful of; a rule that skips a group is its complement. */
+function careful(confirm: Confirm, train: Map<string, Result[]>, val: Map<string, Result[]>) {
+  const groups: [string, (c: Caution) => boolean][] = [
+    ['equal highs/lows ahead', (c) => !!c.ahead],
+    ['equal highs/lows behind the stop', (c) => !!c.behind],
+    ['neither', (c) => !c.ahead && !c.behind],
+  ]
+  console.log(
+    `\nEqual highs/lows at entry, ${CONFIRM_LABELS[confirm]} (long: highs ahead, lows behind; short mirrored)`,
+  )
+  console.table(
+    [...train].flatMap(([trigger, a]) =>
+      groups.map(([group, has]) => {
+        const x = line(a.filter((t) => has(t.marks.caution)))
+        const y = line(val.get(trigger)!.filter((t) => has(t.marks.caution)))
+        const stopped = [...a, ...val.get(trigger)!].filter((t) => has(t.marks.caution))
+        return {
+          trigger,
+          group,
+          'train n': x.n,
+          'train win%': x['win%'],
+          'train net': x['net R'],
+          'val n': y.n,
+          'val win%': y['win%'],
+          'val net': y['net R'],
+          'stopped%': Math.round((stopped.filter((t) => t.reason === 'stop').length / (stopped.length || 1)) * 100),
+        }
+      }),
+    ),
   )
 }
 
@@ -228,36 +309,48 @@ function tape(train: Result[], val: Result[]) {
   console.table(rows)
 }
 
+const SHOWN = ['retest 1m s3', 'choch 1m s3', 'choch 3m s3', 'touch']
+
 /** The trades the web app's /backtest page draws (candles it fetches itself). */
-async function writeReview(results: Map<string, Result[]>, bars: Bar[]) {
+async function writeReview(results: Map<Confirm, Map<string, Result[]>>, bars: Bar[]) {
   const px = (v: number) => Math.round(v * 10) / 10
+  const pool = (p: Caution['ahead']) => p && { price: px(p.price), start: p.start }
   const data = {
     symbol: 'BTC-USDT-SWAP',
     from: '2026-01-01',
     to: '2026-10-31',
-    triggers: [...results].map(([key, trades]) => ({
-      key,
-      trades: trades.map((t) => ({
-        dir: t.dir,
-        time: t.time,
-        entry: px(t.entry),
-        stop: px(t.stop),
-        target: px(t.target),
-        exitTime: t.exitTime,
-        reason: t.reason,
-        r: Number(t.r.toFixed(2)),
-        gross: Number(t.gross.toFixed(2)),
-        riskBps: Math.round(t.riskBps),
-        zoneTop: px(t.marks.zoneTop),
-        zoneBottom: px(t.marks.zoneBottom),
-        since: t.marks.since,
-        decided: t.marks.decided,
-        touched: t.marks.touched,
-        level: t.marks.level === undefined ? null : px(t.marks.level),
-        levelTime: t.marks.levelTime ?? null,
-        after: t.reason === 'stop' ? afterStop(bars, t) : null,
+    // the page offers the triggers worth looking at
+    triggers: CONFIRMS.flatMap((confirm) =>
+      SHOWN.filter((key) => results.get(confirm)!.has(key)).map((key) => ({
+        key,
+        confirm,
+        trades: results
+          .get(confirm)!
+          .get(key)!
+          .map((t) => ({
+            dir: t.dir,
+            time: t.time,
+            entry: px(t.entry),
+            stop: px(t.stop),
+            target: px(t.target),
+            exitTime: t.exitTime,
+            reason: t.reason,
+            r: Number(t.r.toFixed(2)),
+            gross: Number(t.gross.toFixed(2)),
+            riskBps: Math.round(t.riskBps),
+            zoneTop: px(t.marks.zoneTop),
+            zoneBottom: px(t.marks.zoneBottom),
+            since: t.marks.since,
+            decided: t.marks.decided,
+            touched: t.marks.touched,
+            level: t.marks.level === undefined ? null : px(t.marks.level),
+            levelTime: t.marks.levelTime ?? null,
+            ahead: pool(t.marks.caution.ahead),
+            behind: pool(t.marks.caution.behind),
+            after: t.reason === 'stop' ? afterStop(bars, t) : null,
+          })),
       })),
-    })),
+    ),
   }
   await writeFile(new URL('../../web/src/lib/backtest/sd-trades.json', import.meta.url), JSON.stringify(data))
 }
@@ -265,24 +358,31 @@ async function writeReview(results: Map<string, Result[]>, bars: Bar[]) {
 async function search() {
   const { results, bars } = await market('BTC-USDT-SWAP', '2026-01-01', '2026-01-01', '2026-10-31')
   const cut = Date.parse('2026-09-01T00:00:00Z')
-  const half = (before: boolean) =>
-    new Map([...results].map(([k, ts]) => [k, ts.filter((t) => t.time < cut === before)]))
-  const train = half(true)
-  const val = half(false)
-  overview('TRAIN (Jan–Aug). gross = before fees and slippage, net = after', train)
-  overview('VALIDATION (Sep–Oct)', val)
-  reach(results, bars)
-  tape(train.get(TAPE)!, val.get(TAPE)!)
+  const halves = CONFIRMS.map((confirm) => {
+    const half = (before: boolean) =>
+      new Map([...results.get(confirm)!].map(([k, ts]) => [k, ts.filter((t) => t.time < cut === before)]))
+    return { confirm, train: half(true), val: half(false) }
+  })
+  for (const h of halves) overview(h.confirm, h.train, h.val)
+  for (const h of halves) careful(h.confirm, h.train, h.val)
+  // the two diagnostics
+  for (const confirm of CONFIRMS) {
+    console.log(`\n(${CONFIRM_LABELS[confirm]})`)
+    reach(results.get(confirm)!, bars)
+  }
+  tape(halves[0].train.get(TAPE)!, halves[0].val.get(TAPE)!)
 
-  const survivors = [...results.keys()]
-    .map((k) => ({ k, a: train.get(k)!, b: val.get(k)! }))
+  const survivors = halves
+    .flatMap(({ confirm, train, val }) =>
+      [...train.keys()].map((k) => ({ confirm, k, a: train.get(k)!, b: val.get(k)! })),
+    )
     .filter((x) => x.a.length >= 50 && x.b.length >= 20)
-    .map((x) => ({ k: x.k, worse: Math.min(mean(x.a.map((t) => t.r)), mean(x.b.map((t) => t.r))) }))
+    .map((x) => ({ ...x, worse: Math.min(mean(x.a.map((t) => t.r)), mean(x.b.map((t) => t.r))) }))
     .filter((x) => x.worse > 0)
     .sort((a, b) => b.worse - a.worse)
   console.log(
     survivors.length
-      ? `\nSurvivors: ${survivors.map((s) => s.k).join(', ')}\nNext: bun src/sd-run.ts holdout "${survivors[0].k}"`
+      ? `\nSurvivors: ${survivors.map((x) => `${x.k} (${x.confirm})`).join(', ')}\nNext: bun src/sd-run.ts holdout "${survivors[0].k}" ${survivors[0].confirm}`
       : '\nNo trigger is positive after costs in both halves. The holdout stays closed.',
   )
 
@@ -290,23 +390,27 @@ async function search() {
   await writeFile(
     `${out}/sd-trades.csv`,
     [
-      'trigger,time,dir,entry,stop,target,exit,reason,riskBps,rr,grossR,netR',
-      ...[...results].flatMap(([k, ts]) =>
-        ts.map((t) =>
-          [
-            k,
-            new Date(t.time).toISOString(),
-            t.dir,
-            t.entry,
-            t.stop,
-            t.target,
-            t.exit,
-            t.reason,
-            t.riskBps.toFixed(1),
-            t.rr.toFixed(2),
-            t.gross.toFixed(3),
-            t.r.toFixed(3),
-          ].join(','),
+      'confirm,trigger,time,dir,entry,stop,target,exit,reason,riskBps,grossR,netR,eqAhead,eqBehind',
+      ...[...results].flatMap(([confirm, byTrigger]) =>
+        [...byTrigger].flatMap(([k, ts]) =>
+          ts.map((t) =>
+            [
+              confirm,
+              k,
+              new Date(t.time).toISOString(),
+              t.dir,
+              t.entry,
+              t.stop,
+              t.target,
+              t.exit,
+              t.reason,
+              t.riskBps.toFixed(1),
+              t.gross.toFixed(3),
+              t.r.toFixed(3),
+              t.marks.caution.ahead?.price ?? '',
+              t.marks.caution.behind?.price ?? '',
+            ].join(','),
+          ),
         ),
       ),
     ].join('\n'),
@@ -317,21 +421,23 @@ async function search() {
   )
 }
 
-async function holdout(name: string) {
-  if (!TRIGGERS.some((t) => nameOf(t) === name)) throw new Error(`unknown trigger: ${TRIGGERS.map(nameOf).join(', ')}`)
+async function holdout(name: string, confirm: Confirm = 'any') {
+  if (!CONFIRMS.includes(confirm)) throw new Error(`unknown confirmation: ${CONFIRMS.join(', ')}`)
+  const known = triggersFor(confirm).map(nameOf)
+  if (!known.includes(name)) throw new Error(`unknown trigger: ${known.join(', ')}`)
   for (const [symbol, warm, from] of [
     ['BTC-USDT-SWAP', '2026-10-01', '2026-11-01'],
     ['ETH-USDT-SWAP', '2026-06-24', '2026-06-24'],
   ]) {
     const { results } = await market(symbol, warm, from, '2026-12-20')
-    const ts = results.get(name)!
+    const ts = results.get(confirm)!.get(name)!
     const s = summarize(
       ts.map((t) => t.r),
       rng(1),
     )
-    console.log(`  ${name}:`, line(ts), `95% CI of net R ${sgn(s.meanCI[0])} … ${sgn(s.meanCI[1])}`)
+    console.log(`  ${name} (${confirm}):`, line(ts), `95% CI of net R ${sgn(s.meanCI[0])} … ${sgn(s.meanCI[1])}`)
   }
 }
 
-const [command, name] = process.argv.slice(2)
-await (command === 'holdout' ? holdout(name) : search())
+const [command, name, confirm] = process.argv.slice(2)
+await (command === 'holdout' ? holdout(name, confirm as Confirm) : search())

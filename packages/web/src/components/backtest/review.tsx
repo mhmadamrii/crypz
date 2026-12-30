@@ -9,12 +9,19 @@ import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } fr
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   CANDLE_COUNTS,
+  CAUTIONS,
+  CAUTION_LABELS,
+  CONFIRMS,
+  CONFIRM_LABELS,
   REVIEW_BARS,
   SHOWS,
   SHOW_LABELS,
   TRIGGER_LABELS,
+  flagged,
   matches,
   windowOf,
+  type Caution,
+  type Confirm,
   type ReviewBar,
   type ReviewData,
   type ReviewTrade,
@@ -27,7 +34,15 @@ import { backtestCandlesQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { TradeChart } from './trade-chart'
 
-export type ReviewSearch = { entry?: string; show?: Show; at?: number; tf?: ReviewBar; n?: number }
+export type ReviewSearch = {
+  entry?: string
+  choch?: Confirm
+  eq?: Caution
+  show?: Show
+  at?: number
+  tf?: ReviewBar
+  n?: number
+}
 
 const DEFAULT_TRIGGER = 'retest 1m s3'
 
@@ -42,11 +57,19 @@ const exitLabel = (t: ReviewTrade) => (t.after ? 'SL→TP' : EXIT[t.reason])
 
 export function Review({ search, onSearch }: { search: ReviewSearch; onSearch: (patch: ReviewSearch) => void }) {
   const data = useQuery(dataQuery)
-  const { entry = DEFAULT_TRIGGER, show = 'all', tf = '1m', n = 200 } = search
+  const { entry = DEFAULT_TRIGGER, choch = 'impulse', eq = 'all', show = 'all', tf = '1m', n = 200 } = search
+  // a limit resting at the zone waits for no change of character
+  const confirms = entry !== 'touch'
+  const confirm = confirms ? choch : 'any'
   const [historyOpen, setHistoryOpen] = useState(false)
   const phone = useIsMobile()
 
-  const all = useMemo(() => data.data?.triggers.find((t) => t.key === entry)?.trades ?? [], [data.data, entry])
+  const all = useMemo(
+    () =>
+      data.data?.triggers.find((t) => t.key === entry && t.confirm === confirm)?.trades.filter((t) => flagged(t, eq)) ??
+      [],
+    [data.data, entry, confirm, eq],
+  )
   const list = useMemo(() => all.filter((t) => matches(t, show)), [all, show])
   // the newest trade until one is picked, or when the picked one is filtered away
   const found = list.findIndex((t) => t.time === search.at)
@@ -122,6 +145,28 @@ export function Review({ search, onSearch }: { search: ReviewSearch; onSearch: (
                 </Button>
               </div>
               <Segmented label="Timeframe" options={REVIEW_BARS} value={tf} onChange={(v) => onSearch({ tf: v })} />
+              {confirms && (
+                <div className="flex items-center gap-2">
+                  <span className="label">CHoCH</span>
+                  <Segmented
+                    label="Change of character"
+                    options={CONFIRMS}
+                    value={choch}
+                    format={(c) => CONFIRM_LABELS[c]}
+                    onChange={(c) => onSearch({ choch: c })}
+                  />
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <span className="label">Equal highs/lows</span>
+                <Segmented
+                  label="Equal highs and lows"
+                  options={CAUTIONS}
+                  value={eq}
+                  format={(c) => CAUTION_LABELS[c]}
+                  onChange={(c) => onSearch({ eq: c })}
+                />
+              </div>
               <div className="flex items-center gap-2">
                 <span className="label">Candles</span>
                 <Segmented label="Candles" options={CANDLE_COUNTS} value={n} onChange={(v) => onSearch({ n: v })} />
@@ -138,7 +183,7 @@ export function Review({ search, onSearch }: { search: ReviewSearch; onSearch: (
               </>
             ) : (
               <p className="border border-border px-4 py-10 text-center text-sm text-muted-foreground">
-                No {SHOW_LABELS[show]} trades for this entry model. Open History and pick another filter.
+                No trades match these filters. Change Equal highs/lows here, or the exit filter in History.
               </p>
             )}
             <p className="text-xs text-muted-foreground">

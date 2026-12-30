@@ -37,6 +37,7 @@ export function TradeChart({ candles, trade, bar }: { candles: Candle[]; trade: 
       const { chart, candles: series } = made
       const sign = trade.dir === 'long' ? 1 : -1
       const prices = [trade.entry, trade.stop, trade.target]
+      for (const pool of [trade.ahead, trade.behind]) if (pool) prices.push(pool.price)
       if (trade.after) prices.push(trade.entry - sign * trade.after.room * sign * (trade.entry - trade.stop))
       series.applyOptions({
         priceLineVisible: false,
