@@ -17,8 +17,8 @@ export function PageHeader({
   children?: ReactNode
 }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background">
-      <div className="flex h-16 items-center gap-3 px-4 sm:gap-4 sm:px-8">
+    <header className="sticky top-0 z-20 h-16 border-b border-border bg-background">
+      <div className="flex h-full items-center gap-3 px-4 sm:gap-4 sm:px-8">
         <SidebarTrigger className="-ml-1.5" />
         <Separator orientation="vertical" className="data-[orientation=vertical]:h-5" />
         <h1 className="text-lg font-semibold tracking-tight">{title}</h1>

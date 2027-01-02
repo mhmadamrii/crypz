@@ -57,12 +57,15 @@ function AppLayout() {
   const { user } = Route.useRouteContext()
   // Decide from the matches being rendered, not the URL: the URL flips first, while the previous page (whose header
   // has a SidebarTrigger) is still on screen, and that page would then render outside the provider.
-  const replay = useRouterState({
-    select: (s) => s.matches.some((m) => m.routeId === '/(main)/(market)/trade_/replay'),
+  const focusMode = useRouterState({
+    select: (s) =>
+      s.matches.some(
+        (m) => m.routeId === '/(main)/(market)/trade_/replay' || m.routeId === '/(main)/(market)/trade',
+      ),
   })
-  // Replay is a focus mode: no sidebar at all, its header carries the way out.
+  // Replay and Trade are focus modes: no sidebar at all, their own header carries the way out.
   const [open, setOpen] = useState(true)
-  if (replay) return <Outlet />
+  if (focusMode) return <Outlet />
   return (
     <SidebarProvider open={open} onOpenChange={setOpen}>
       <AppSidebar exchanges={data?.exchanges ?? []} user={user} />

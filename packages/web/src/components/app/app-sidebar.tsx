@@ -53,16 +53,16 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar'
 
-type MarketItem = {
+export type MarketItem = {
   label: string
   icon: LucideIcon
   to: '/workspace' | '/intelligence' | '/trade' | '/trade/replay' | '/backtest' | '/news'
 }
-type AccountItem = { label: string; icon: LucideIcon; to: '/$exchange/overview' | '/$exchange/positions' }
-type SoonItem = { label: string; icon: LucideIcon; soon: true }
+export type AccountItem = { label: string; icon: LucideIcon; to: '/$exchange/overview' | '/$exchange/positions' }
+export type SoonItem = { label: string; icon: LucideIcon; soon: true }
 
 // Market: public data from one pinned venue, no key needed. Account: one connected exchange, named in the URL.
-const MARKET: (MarketItem | SoonItem)[] = [
+export const MARKET: (MarketItem | SoonItem)[] = [
   { label: 'Workspace', icon: LayoutDashboard, to: '/workspace' },
   { label: 'Intelligence', icon: Radar, to: '/intelligence' },
   { label: 'Trade', icon: CandlestickChart, to: '/trade' },
@@ -70,7 +70,7 @@ const MARKET: (MarketItem | SoonItem)[] = [
   { label: 'Backtest', icon: History, to: '/backtest' },
   { label: 'News', icon: Newspaper, to: '/news' },
 ]
-const ACCOUNT: (AccountItem | SoonItem)[] = [
+export const ACCOUNT: (AccountItem | SoonItem)[] = [
   { label: 'Overview', icon: LayoutGrid, to: '/$exchange/overview' },
   { label: 'Positions', icon: Rows3, to: '/$exchange/positions' },
   { label: 'Analytics', icon: ChartColumn, soon: true },
@@ -99,7 +99,7 @@ function ActiveDot() {
   )
 }
 
-function StatusDot({ on }: { on: boolean }) {
+export function StatusDot({ on }: { on: boolean }) {
   if (!on)
     return <i aria-hidden className="size-2 shrink-0 rounded-full shadow-[inset_0_0_0_1px_var(--muted-foreground)]" />
   // live: green, with a slow ring going out from it (still when the reader prefers less motion)
@@ -148,10 +148,17 @@ export function AppSidebar({
       <SidebarHeader className="h-16 justify-center border-b border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild size="lg" tooltip="crypz home">
+            <SidebarMenuButton
+              asChild
+              size="lg"
+              tooltip="crypz home"
+              className="group-data-[collapsible=icon]:justify-center"
+            >
               <Link to="/">
-                <PixelLogo className="size-8" />
-                <span className="text-base font-semibold tracking-[-0.03em]">crypz</span>
+                <PixelLogo className="size-8 group-data-[collapsible=icon]:size-4" />
+                <span className="text-base font-semibold tracking-[-0.03em] group-data-[collapsible=icon]:hidden">
+                  crypz
+                </span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
