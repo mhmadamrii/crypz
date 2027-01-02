@@ -10,6 +10,7 @@ import {
   Rows3,
   Slash,
   Trash,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Waypoints,
@@ -35,6 +36,10 @@ const TOOLS: { tool: Tool; label: string; keys?: string; icon: LucideIcon }[] = 
 export function DrawingToolbar({ symbol, className }: { symbol: string; className?: string }) {
   const s = useDrawings()
   const count = s.bySymbol[symbol]?.length ?? 0
+  const otherCount = Object.entries(s.bySymbol).reduce(
+    (n, [sym, ds]) => n + (sym === symbol ? 0 : ds.length),
+    0,
+  )
   // only a drawing on this instrument counts; a selection left over from another one does not
   const selected = s.selected && s.bySymbol[symbol]?.some((d) => d.id === s.selected) ? s.selected : null
   return (
@@ -74,6 +79,13 @@ export function DrawingToolbar({ symbol, className }: { symbol: string; classNam
       </RailButton>
       <RailButton label="Remove all drawings" onClick={() => drawings.clear(symbol)} disabled={!count}>
         <Trash />
+      </RailButton>
+      <RailButton
+        label="Remove drawings saved on other pairs"
+        onClick={() => drawings.clearOthers(symbol)}
+        disabled={!otherCount}
+      >
+        <Trash2 />
       </RailButton>
     </div>
   )

@@ -48,6 +48,10 @@ export const drawings = {
       { selected: state.selected === id ? null : state.selected },
     ),
   clear: (symbol: string) => put(symbol, [], { selected: null }),
+  /** Drop every other instrument's drawings, keeping only `symbol`'s. */
+  clearOthers: (symbol: string) => set({ bySymbol: { [symbol]: list(symbol) }, selected: state.selected }),
+  /** Replace the whole per-symbol map, e.g. from a persisted snapshot. */
+  hydrate: (bySymbol: Record<string, Drawing[]>) => set({ bySymbol }),
 }
 
 export const useDrawings = () => useSyncExternalStore(drawings.subscribe, drawings.get, drawings.get)

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { DEFAULT_BAR, DEFAULT_SYMBOL, MARKET_EXCHANGE, symbolBarSearch } from '@/lib/market'
 import { usePortfolio } from '@/lib/queries'
@@ -7,6 +7,7 @@ import { BAR_MS, type Bar } from '@crypz/exchanges'
 import { NavDrawer } from '@/components/app/nav-drawer'
 import { DrawingToolbar } from '@/components/drawings/toolbar'
 import { IndicatorMenu } from '@/components/indicators/menu'
+import { drawings } from '@/lib/drawings/store'
 import { CandleChart } from '@/components/trade/candle-chart'
 import { InstrumentSelect } from '@/components/trade/instrument-select'
 import { IntervalBar, useIntervalHotkeys } from '@/components/trade/interval-bar'
@@ -21,9 +22,37 @@ export const Route = createFileRoute('/(main)/(market)/trade')({
   component: Trade,
 })
 
+// Drawings are kept per instrument in memory app-wide (see lib/drawings/store.ts), but only the Trade page
+// mirrors them to localStorage, so a refresh here keeps them without Replay/workspace charts picking up the habit.
+const DRAWINGS_KEY = 'crypz:trade-drawings'
+
+let hydratedFromStorage = false
+function hydrateDrawingsOnce() {
+  if (hydratedFromStorage) return
+  hydratedFromStorage = true
+  try {
+    const raw = localStorage.getItem(DRAWINGS_KEY)
+    if (raw) drawings.hydrate(JSON.parse(raw))
+  } catch {
+    // corrupt/blocked storage: start clean rather than crash the page
+  }
+}
+
 // Full-screen, like Replay: this is where price action gets read, not the exchange's own chart. No sidebar,
 // no page header — just the instrument, the drawing tools, the indicators, and the candles.
 function Trade() {
+  hydrateDrawingsOnce()
+  useEffect(() => {
+    const unsubscribe = drawings.subscribe(() => {
+      try {
+        localStorage.setItem(DRAWINGS_KEY, JSON.stringify(drawings.get().bySymbol))
+      } catch {
+        // storage full/blocked: drawings still work in-memory, just won't survive a refresh
+      }
+    })
+    return () => void unsubscribe()
+  }, [])
+
   const data = usePortfolio()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
